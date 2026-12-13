@@ -621,11 +621,6 @@ export function App() {
             availableYears={availableYears}
             onChangeYear={setSelectedYear}
             onOpenCategory={openCategory}
-            onOpenMonth={(year, month) => {
-              setSelectedYear(String(year));
-              openCategory('all');
-              setSelectedMonth(month);
-            }}
             onOpenRecord={setActiveDetailRecordId}
             onNewRecord={openNewRecord}
           />

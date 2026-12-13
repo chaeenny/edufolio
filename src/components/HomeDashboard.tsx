@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { ArrowUpRight, Paperclip, Pin, Plus } from 'lucide-react';
 import { CategoryItem, EduRecord, LabStage, TrainingDivision } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
@@ -10,7 +10,6 @@ export const DIVISION_COLORS: Record<TrainingDivision, string> = {
 };
 
 const LAB_STAGES: LabStage[] = ['아이디어', '예비실험', '수정보완', '완성/수업적용'];
-const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 export function divisionOf(r: EduRecord): TrainingDivision {
   return r.payload?.trainingDivision === '자율연수' ? '자율연수' : '직무연수';
@@ -27,7 +26,6 @@ interface HomeDashboardProps {
   availableYears: number[];
   onChangeYear: (year: string) => void;
   onOpenCategory: (categoryId: string, division?: TrainingDivision) => void;
-  onOpenMonth: (year: number, month: number) => void;
   onOpenRecord: (id: string) => void;
   onNewRecord: (categoryId: string) => void;
 }
@@ -39,7 +37,6 @@ export function HomeDashboard({
   availableYears,
   onChangeYear,
   onOpenCategory,
-  onOpenMonth,
   onOpenRecord,
   onNewRecord,
 }: HomeDashboardProps) {
@@ -58,10 +55,6 @@ export function HomeDashboard({
   const totalHours = sumHours(trainingRecs);
   const totalFiles = yearRecords.reduce((a, r) => a + (r.attachments?.length || 0), 0);
 
-  const chartYear =
-    selectedYear !== 'all'
-      ? Number(selectedYear)
-      : availableYears[0] || new Date().getFullYear();
 
   const recent = useMemo(
     () =>
@@ -71,7 +64,7 @@ export function HomeDashboard({
             Number(b.pinned) - Number(a.pinned) ||
             (b.updatedAt || b.date).localeCompare(a.updatedAt || a.date)
         )
-        .slice(0, 5),
+        .slice(0, 6),
     [yearRecords]
   );
 
@@ -133,15 +126,10 @@ export function HomeDashboard({
         ))}
       </section>
 
-      {/* ── Activity + Recent ───────────────────────────── */}
-      <section className="grid gap-4 lg:grid-cols-5 lg:items-start">
-        <MonthlyChart
-          records={records.filter((r) => r.year === chartYear)}
-          year={chartYear}
-          onSelectMonth={(m) => onOpenMonth(chartYear, m)}
-        />
-        <div className="lg:col-span-2 space-y-3">
-        <h2 className="text-sm font-semibold text-ink-muted px-1">최근 기록</h2>
+      {/* ── Recent ─────────────────────────────────────── */}
+      <section>
+        <div className="space-y-3">
+        <h2 className="display text-[22px] text-ink px-1">최근 기록</h2>
         {recent.length === 0 ? (
           <div className="card p-10 text-center text-sm text-ink-muted">
             아직 기록이 없어요. 위의 <b>+</b> 버튼으로 첫 기록을 남겨 보세요.
@@ -355,102 +343,6 @@ function FeatureCard({
       <div className="space-y-3">
         <p className="display text-[40px]">{metric}</p>
         {detail}
-      </div>
-    </div>
-  );
-}
-
-/* ───────────────────────── Monthly chart ───────────────────────── */
-
-function MonthlyChart({
-  records,
-  year,
-  onSelectMonth,
-}: {
-  records: EduRecord[];
-  year: number;
-  onSelectMonth: (month: number) => void;
-}) {
-  const [hover, setHover] = useState<number | null>(null);
-  const counts = MONTHS.map(
-    (m) => records.filter((r) => Number(r.date?.slice(5, 7)) === m).length
-  );
-  const max = Math.max(1, ...counts);
-  const total = counts.reduce((a, b) => a + b, 0);
-  const H = 168;
-
-  return (
-    <div className="card p-6 lg:col-span-3 space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="eyebrow text-ink-muted">{year}년 월별 활동</p>
-          <p className="display text-[40px] text-ink mt-1">
-            {total}
-            <span className="text-lg font-medium text-ink-muted ml-1">건</span>
-          </p>
-        </div>
-        <p className="text-xs text-ink-muted pt-1 text-right max-w-[160px]">
-          막대를 누르면 그 달의 기록을 볼 수 있어요
-        </p>
-      </div>
-
-      <div className="relative" onMouseLeave={() => setHover(null)}>
-        {/* recessive gridlines */}
-        <div className="absolute inset-x-0 top-0 border-t border-dashed border-hairline" style={{ top: 0 }} />
-        <div className="absolute inset-x-0 border-t border-hairline" style={{ top: H }} />
-        <span className="absolute -top-2 right-0 bg-white pl-1 text-[10px] text-ink-soft tabular-nums">
-          {max}
-        </span>
-
-        <div className="grid grid-cols-12 gap-1.5 sm:gap-2" style={{ height: H }}>
-          {MONTHS.map((m, i) => {
-            const c = counts[i];
-            const h = c ? Math.max(6, (c / max) * (H - 8)) : 0;
-            const active = hover === m;
-            return (
-              <button
-                key={m}
-                type="button"
-                disabled={!c}
-                onMouseEnter={() => setHover(m)}
-                onFocus={() => setHover(m)}
-                onBlur={() => setHover(null)}
-                onClick={() => onSelectMonth(m)}
-                className="relative h-full flex items-end justify-center disabled:cursor-default"
-                aria-label={`${m}월 ${c}건`}
-              >
-                {active && c > 0 && (
-                  <span className="absolute z-10 -translate-x-1/2 left-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-lift pointer-events-none"
-                    style={{ bottom: h + 8 }}
-                  >
-                    {m}월 · {c}건
-                  </span>
-                )}
-                <span
-                  className="block w-full max-w-[28px] rounded-t-[4px] origin-bottom animate-grow transition-colors"
-                  style={{
-                    height: h,
-                    animationDelay: `${i * 25}ms`,
-                    background: active ? '#9a82e0' : '#cbbff2',
-                    opacity: hover && !active ? 0.6 : 1,
-                  }}
-                />
-              </button>
-            );
-          })}
-        </div>
-        <div className="grid grid-cols-12 gap-1.5 sm:gap-2 mt-2">
-          {MONTHS.map((m) => (
-            <span
-              key={m}
-              className={`text-center text-[11px] tabular-nums ${
-                hover === m ? 'text-ink font-semibold' : 'text-ink-soft'
-              }`}
-            >
-              {m}
-            </span>
-          ))}
-        </div>
       </div>
     </div>
   );

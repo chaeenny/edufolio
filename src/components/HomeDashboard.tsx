@@ -3,10 +3,10 @@ import { ArrowUpRight, Paperclip, Pin, Plus } from 'lucide-react';
 import { CategoryItem, EduRecord, LabStage, TrainingDivision } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
 
-// Validated 2-slot categorical pair (light surface): CVD ΔE 9.4, normal ΔE 28.1
+// Pastel 2-slot pair; always shown with text labels + values (never colour alone)
 export const DIVISION_COLORS: Record<TrainingDivision, string> = {
-  직무연수: '#00806a',
-  자율연수: '#e8743a',
+  직무연수: '#8fcdb6',
+  자율연수: '#f9b48a',
 };
 
 const LAB_STAGES: LabStage[] = ['아이디어', '예비실험', '수정보완', '완성/수업적용'];
@@ -503,8 +503,8 @@ function MonthlyChart({
                   style={{
                     height: h,
                     animationDelay: `${i * 25}ms`,
-                    background: active ? '#0a0a0a' : '#1a3a3a',
-                    opacity: hover && !active ? 0.45 : 1,
+                    background: active ? '#9a82e0' : '#cbbff2',
+                    opacity: hover && !active ? 0.6 : 1,
                   }}
                 />
               </button>

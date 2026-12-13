@@ -52,12 +52,9 @@ export function HomeDashboard({
   );
 
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const trainingCat = categories.find((c) => c.templateType === 'training');
   const trainingRecs = yearRecords.filter(
     (r) => catById.get(r.categoryId)?.templateType === 'training'
   );
-  const jikmu = trainingRecs.filter((r) => divisionOf(r) === '직무연수');
-  const jayul = trainingRecs.filter((r) => divisionOf(r) === '자율연수');
   const totalHours = sumHours(trainingRecs);
   const totalFiles = yearRecords.reduce((a, r) => a + (r.attachments?.length || 0), 0);
 
@@ -74,7 +71,7 @@ export function HomeDashboard({
             Number(b.pinned) - Number(a.pinned) ||
             (b.updatedAt || b.date).localeCompare(a.updatedAt || a.date)
         )
-        .slice(0, 6),
+        .slice(0, 5),
     [yearRecords]
   );
 
@@ -136,85 +133,15 @@ export function HomeDashboard({
         ))}
       </section>
 
-      {/* ── Charts row ──────────────────────────────────── */}
-      <section className="grid gap-4 lg:grid-cols-3">
+      {/* ── Activity + Recent ───────────────────────────── */}
+      <section className="grid gap-4 lg:grid-cols-5 lg:items-start">
         <MonthlyChart
           records={records.filter((r) => r.year === chartYear)}
           year={chartYear}
           onSelectMonth={(m) => onOpenMonth(chartYear, m)}
         />
-
-        <div className="card p-6 space-y-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="eyebrow text-ink-muted">연수 이수</p>
-              <p className="display text-[40px] text-ink mt-1">
-                {totalHours}
-                <span className="text-lg font-medium text-ink-muted ml-1">시간</span>
-              </p>
-            </div>
-            {trainingCat && (
-              <button
-                type="button"
-                onClick={() => onOpenCategory(trainingCat.id)}
-                className="p-2 rounded-full hover:bg-cream-card text-ink-muted hover:text-ink pressable"
-                title="연수 기록 보기"
-              >
-                <ArrowUpRight className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-
-          {/* Stacked split bar: 직무 / 자율 */}
-          <div className="flex h-3 w-full gap-[2px] rounded-full overflow-hidden bg-cream-card">
-            {totalHours > 0 &&
-              (['직무연수', '자율연수'] as TrainingDivision[]).map((d) => {
-                const h = sumHours(d === '직무연수' ? jikmu : jayul);
-                if (!h) return null;
-                return (
-                  <div
-                    key={d}
-                    title={`${d} ${h}시간`}
-                    className="h-full origin-left animate-grow-x"
-                    style={{ width: `${(h / totalHours) * 100}%`, background: DIVISION_COLORS[d] }}
-                  />
-                );
-              })}
-          </div>
-
-          <div className="space-y-1">
-            {(['직무연수', '자율연수'] as TrainingDivision[]).map((d) => {
-              const list = d === '직무연수' ? jikmu : jayul;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => trainingCat && onOpenCategory(trainingCat.id, d)}
-                  className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 hover:bg-cream-soft pressable text-left"
-                >
-                  <span className="flex items-center gap-2.5 text-sm font-medium text-ink">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ background: DIVISION_COLORS[d] }}
-                    />
-                    {d}
-                    <span className="text-ink-soft font-normal">{list.length}건</span>
-                  </span>
-                  <span className="text-sm font-semibold text-ink tabular-nums">
-                    {sumHours(list)}h
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Recent ─────────────────────────────────────── */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between">
-          <h2 className="display text-[24px] text-ink">최근 기록</h2>
-        </div>
+        <div className="lg:col-span-2 space-y-3">
+        <h2 className="text-sm font-semibold text-ink-muted px-1">최근 기록</h2>
         {recent.length === 0 ? (
           <div className="card p-10 text-center text-sm text-ink-muted">
             아직 기록이 없어요. 위의 <b>+</b> 버튼으로 첫 기록을 남겨 보세요.
@@ -263,6 +190,7 @@ export function HomeDashboard({
             })}
           </div>
         )}
+        </div>
       </section>
     </div>
   );
@@ -452,7 +380,7 @@ function MonthlyChart({
   const H = 168;
 
   return (
-    <div className="card p-6 lg:col-span-2 space-y-5">
+    <div className="card p-6 lg:col-span-3 space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="eyebrow text-ink-muted">{year}년 월별 활동</p>
@@ -461,7 +389,7 @@ function MonthlyChart({
             <span className="text-lg font-medium text-ink-muted ml-1">건</span>
           </p>
         </div>
-        <p className="text-xs text-ink-muted pt-1 text-right">
+        <p className="text-xs text-ink-muted pt-1 text-right max-w-[160px]">
           막대를 누르면 그 달의 기록을 볼 수 있어요
         </p>
       </div>

@@ -154,16 +154,16 @@ export function RecordDetailModal({
     >
       <div
         onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();
           e.stopPropagation();
-          setIsDraggingOverModal(true);
+          if (!isDraggingOverModal) setIsDraggingOverModal(true);
         }}
         onDragLeave={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (e.currentTarget === e.target) {
-            setIsDraggingOverModal(false);
-          }
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+          setIsDraggingOverModal(false);
         }}
         onDrop={async (e) => {
           e.preventDefault();
@@ -174,10 +174,8 @@ export function RecordDetailModal({
           }
         }}
         onClick={(e) => e.stopPropagation()}
-        className={`relative bg-white rounded-3xl shadow-2xl border max-w-4xl w-full overflow-hidden my-auto max-h-[92vh] flex flex-col transition-all ${
-          isDraggingOverModal
-            ? 'border-4 border-dashed border-indigo-500 ring-8 ring-indigo-500/20'
-            : 'border-slate-200'
+        className={`relative bg-white rounded-3xl shadow-2xl border max-w-4xl w-full overflow-hidden my-auto max-h-[92vh] flex flex-col animate-fade-up ${
+          isDraggingOverModal ? 'border-indigo-500 ring-4 ring-indigo-500/20' : 'border-slate-200'
         }`}
       >
         {/* Drag Overlay inside Detail View */}
@@ -614,6 +612,63 @@ export function RecordDetailModal({
                   </h4>
                   <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
                     {record.payload.meetingMinutes || '-'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =================================================================
+              Graduate Study View
+             ================================================================= */}
+          {templateType === 'grad' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-violet-50/60 border border-violet-100">
+                <div>
+                  <span className="text-xs text-slate-500 font-semibold">유형</span>
+                  <p className="text-sm font-extrabold text-violet-700 mt-0.5">
+                    {record.payload.gradType || '수업'}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 font-semibold">학기</span>
+                  <p className="text-sm font-bold text-slate-900 mt-0.5">
+                    {record.payload.gradSemester || '-'}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 font-semibold">과목 · 주제</span>
+                  <p className="text-sm font-bold text-slate-900 mt-0.5">
+                    {record.payload.courseName || '-'}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 font-semibold">학점 · 교수</span>
+                  <p className="text-sm font-bold text-slate-900 mt-0.5">
+                    {record.payload.credits ? `${record.payload.credits}학점` : '-'}
+                    {record.payload.professor ? ` · ${record.payload.professor}` : ''}
+                  </p>
+                </div>
+                {(record.payload.gradSchool || record.payload.gradMajor) && (
+                  <div className="col-span-2 sm:col-span-4">
+                    <span className="text-xs text-slate-500 font-semibold">대학원 · 전공</span>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5">
+                      {[record.payload.gradSchool, record.payload.gradMajor].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                  <h4 className="text-xs font-extrabold text-violet-900">📚 공부한 내용</h4>
+                  <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                    {record.payload.studyNotes || '-'}
+                  </p>
+                </div>
+                <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                  <h4 className="text-xs font-extrabold text-slate-900">🌱 수업·현장 적용 및 성찰</h4>
+                  <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                    {record.payload.applicationNotes || '-'}
                   </p>
                 </div>
               </div>

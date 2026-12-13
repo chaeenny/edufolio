@@ -179,6 +179,7 @@ export function SmartDropzone({
         onDragLeave={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
           setIsDragging(false);
         }}
         onDrop={(e) => {
@@ -190,9 +191,9 @@ export function SmartDropzone({
           }
         }}
         onClick={() => fileInputRef.current?.click()}
-        className={`relative cursor-pointer rounded-2xl border-2 border-dashed transition-all duration-200 ${
+        className={`relative cursor-pointer rounded-2xl border-2 border-dashed transition-colors duration-200 ${
           isDragging
-            ? 'border-indigo-500 bg-indigo-50/90 scale-[1.01] shadow-lg ring-4 ring-indigo-500/20'
+            ? 'border-indigo-500 bg-indigo-50/90 ring-4 ring-indigo-500/20'
             : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30'
         } ${compact ? 'p-4' : 'p-6'}`}
       >
@@ -210,9 +211,9 @@ export function SmartDropzone({
         />
         <div className="flex flex-col items-center justify-center text-center space-y-2">
           <div
-            className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform ${
+            className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${
               isDragging
-                ? 'bg-indigo-600 text-white scale-110 animate-bounce'
+                ? 'bg-indigo-600 text-white'
                 : 'bg-indigo-100 text-indigo-600'
             }`}
           >

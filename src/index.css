@@ -3,47 +3,97 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    /* Reserve scrollbar space so the page never shifts sideways when content height changes */
+    scrollbar-gutter: stable;
+    overflow-y: scroll;
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
-    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
-    background-color: #f8fafc;
-    background-image: 
-      radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.08) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.07) 0px, transparent 50%),
-      radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.05) 0px, transparent 50%);
-    background-attachment: fixed;
-    color: #0f172a;
+    font-family: 'Pretendard', Inter, -apple-system, BlinkMacSystemFont, system-ui, Roboto,
+      'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    background-color: #fffaf0;
+    color: #0a0a0a;
+    word-break: keep-all;
+  }
+  /* Modals lock page scroll without removing the scrollbar (no horizontal jump) */
+  html.modal-open {
+    overflow: hidden;
+  }
+  button {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :focus-visible {
+    outline: 2px solid #0a0a0a;
+    outline-offset: 2px;
   }
 }
 
-@layer utilities {
-  .bg-grid-pattern {
-    background-size: 24px 24px;
-    background-image: 
-      linear-gradient(to right, rgba(226, 232, 240, 0.5) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(226, 232, 240, 0.5) 1px, transparent 1px);
+@layer components {
+  .display {
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
   }
-  .glass-panel {
-    background: rgba(255, 255, 255, 0.86);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .btn-primary {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-white transition-colors hover:bg-ink-active;
+  }
+  .btn-secondary {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-hairline bg-white px-5 text-sm font-semibold text-ink transition-colors hover:bg-cream-soft;
+  }
+  .pill {
+    @apply inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors;
+  }
+  .pill-active {
+    @apply bg-ink text-white;
+  }
+  .pill-idle {
+    @apply text-ink-muted hover:bg-cream-card hover:text-ink;
+  }
+  .card {
+    @apply rounded-card border border-hairline bg-white;
+  }
+  /* Press feedback that never moves layout: only opacity/colour change */
+  .pressable {
+    transition: background-color .15s, color .15s, border-color .15s, box-shadow .2s, opacity .15s;
+  }
+  .pressable:active {
+    opacity: 0.85;
   }
 }
 
-/* Custom Scrollbar */
+/* Calm down legacy animations that made the screen feel jittery */
+.animate-bounce {
+  animation: none !important;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #dbd4c1;
   border-radius: 9999px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #a8a293;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

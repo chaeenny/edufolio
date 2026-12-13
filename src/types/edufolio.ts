@@ -17,7 +17,7 @@ export interface CategoryItem {
   color: CategoryColor;
   description: string;
   isDefault?: boolean;
-  templateType: 'training' | 'plc' | 'lab' | 'custom';
+  templateType: 'training' | 'plc' | 'lab' | 'grad' | 'custom';
   sortOrder: number;
 }
 
@@ -110,7 +110,23 @@ export interface LabPayload {
   safetyNotes: string; // 안전 주의사항
 }
 
-// 4. 자유 확장 영역 (Custom Category)
+// 4. 대학원 학습 (Graduate Study)
+export type GradRecordType = '수업' | '세미나' | '과제·발표' | '논문·연구';
+export const GRAD_RECORD_TYPES: GradRecordType[] = ['수업', '세미나', '과제·발표', '논문·연구'];
+
+export interface GradPayload {
+  gradSchool?: string; // 대학원명
+  gradMajor?: string; // 전공/과정
+  gradSemester?: string; // 학기 (예: 2026-1학기)
+  gradType?: GradRecordType; // 기록 유형
+  courseName?: string; // 과목명 / 세미나명 / 논문 주제
+  professor?: string; // 담당 교수
+  credits?: number; // 학점
+  studyNotes?: string; // 공부한 내용
+  applicationNotes?: string; // 수업·현장 적용 및 성찰
+}
+
+// 5. 자유 확장 영역 (Custom Category)
 export interface CustomPayload {
   organizationOrRole: string; // 소속/역할/대상
   status: LabStage; // 진행 상태 호환
@@ -127,7 +143,7 @@ export interface EduRecord {
   tags: string[];
   summary: string;
   pinned: boolean;
-  payload: TrainingPayload & PlcPayload & LabPayload & CustomPayload;
+  payload: TrainingPayload & PlcPayload & LabPayload & CustomPayload & GradPayload;
   attachments: AttachmentItem[];
   links: ExternalLinkItem[];
   versionHistory: VersionEntry[];

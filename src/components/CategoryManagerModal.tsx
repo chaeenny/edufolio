@@ -121,6 +121,9 @@ export function CategoryManagerModal({
               <option value="training">
                 연수 특화 템플릿 (연수 기관 · 이수 시간 · 핵심 배움 · 수업 아이디어)
               </option>
+              <option value="grad">
+                대학원 학습 템플릿 (학기 · 과목 · 공부한 내용 · 현장 적용)
+              </option>
               <option value="plc">
                 교학공/모임 특화 템플릿 (참여 교사 · 공동 연구 주제 · 회의록)
               </option>

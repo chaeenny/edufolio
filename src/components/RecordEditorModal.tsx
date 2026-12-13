@@ -10,6 +10,7 @@ import {
   Users,
   Sparkles,
   Pin,
+  BookOpen,
 } from 'lucide-react';
 import {
   AttachmentItem,
@@ -18,6 +19,8 @@ import {
   CURRICULUM_2022_SUBJECTS,
   EduRecord,
   ExternalLinkItem,
+  GRAD_RECORD_TYPES,
+  GradRecordType,
   LabStage,
   TrainingDivision,
 } from '../types/edufolio';
@@ -145,6 +148,28 @@ export function RecordEditorModal({
   );
   const [outcomes, setOutcomes] = useState(
     editingRecord?.payload?.outcomes || ''
+  );
+
+  // 5. Graduate Study Payload (대학원 학습)
+  const [gradSchool, setGradSchool] = useState(
+    editingRecord?.payload?.gradSchool || localStorage.getItem('edufolio_grad_school') || ''
+  );
+  const [gradMajor, setGradMajor] = useState(
+    editingRecord?.payload?.gradMajor || localStorage.getItem('edufolio_grad_major') || ''
+  );
+  const [gradSemester, setGradSemester] = useState(
+    editingRecord?.payload?.gradSemester ||
+      `${new Date().getFullYear()}-${new Date().getMonth() < 7 ? 1 : 2}학기`
+  );
+  const [gradType, setGradType] = useState<GradRecordType>(
+    editingRecord?.payload?.gradType || '수업'
+  );
+  const [courseName, setCourseName] = useState(editingRecord?.payload?.courseName || '');
+  const [professor, setProfessor] = useState(editingRecord?.payload?.professor || '');
+  const [credits, setCredits] = useState<number>(editingRecord?.payload?.credits ?? 0);
+  const [studyNotes, setStudyNotes] = useState(editingRecord?.payload?.studyNotes || '');
+  const [applicationNotes, setApplicationNotes] = useState(
+    editingRecord?.payload?.applicationNotes || ''
   );
 
   // Attachments & Links
@@ -280,6 +305,15 @@ export function RecordEditorModal({
         status,
         keyPoints,
         outcomes,
+        gradSchool,
+        gradMajor,
+        gradSemester,
+        gradType,
+        courseName,
+        professor,
+        credits: Number(credits) || 0,
+        studyNotes,
+        applicationNotes,
       },
       attachments,
       links,
@@ -299,6 +333,12 @@ export function RecordEditorModal({
       updatedAt: nowIso,
     };
 
+    if (templateType === 'grad') {
+      // Remember school/major so the next graduate record is pre-filled
+      if (gradSchool) localStorage.setItem('edufolio_grad_school', gradSchool);
+      if (gradMajor) localStorage.setItem('edufolio_grad_major', gradMajor);
+    }
+
     await onSave(record);
     onClose();
   };
@@ -309,7 +349,7 @@ export function RecordEditorModal({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full overflow-hidden my-auto max-h-[92vh] flex flex-col animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -321,15 +361,17 @@ export function RecordEditorModal({
               <GraduationCap className="w-5 h-5 text-indigo-400" />
             ) : templateType === 'plc' ? (
               <Users className="w-5 h-5 text-emerald-400" />
+            ) : templateType === 'grad' ? (
+              <BookOpen className="w-5 h-5 text-violet-300" />
             ) : (
               <Sparkles className="w-5 h-5 text-rose-400" />
             )}
             <div>
               <h2 className="font-bold text-base sm:text-lg">
-                {editingRecord ? '아카이브 기록 수정' : '새 아카이브 기록 작성'}
+                {editingRecord?.title ? '기록 수정' : '새 기록'}
               </h2>
               <p className="text-xs text-slate-400">
-                어디서든 파일을 드래그 앤 드롭하거나 화면 캡처 후 Ctrl+V로 즉시 첨부할 수 있습니다.
+                파일은 끌어다 놓거나 Ctrl+V로 바로 첨부할 수 있어요.
               </p>
             </div>
           </div>
@@ -403,14 +445,30 @@ export function RecordEditorModal({
 
             <div className="sm:col-span-12">
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                제목 (연수명 / 연구회·교학공 주제 / 실험 자료명) *
+                {templateType === 'training'
+                  ? '연수명 *'
+                  : templateType === 'grad'
+                  ? '제목 (무엇을 공부했나요?) *'
+                  : templateType === 'plc'
+                  ? '모임 주제 *'
+                  : templateType === 'lab'
+                  ? '자료 · 실험명 *'
+                  : '제목 *'}
               </label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="예: 산화·환원 SSC 한천 젤 전기분해 실험 키트 개발"
+                placeholder={
+                  templateType === 'training'
+                    ? '예: AI·디지털 센서 활용 탐구실험 직무연수'
+                    : templateType === 'grad'
+                    ? '예: 과학교육론 — 개념변화 학습 모형 정리'
+                    : templateType === 'plc'
+                    ? '예: 11월 정기 모임 - 탐구 실험 루브릭 나눔'
+                    : '예: 산화·환원 SSC 한천 젤 전기분해 실험 키트 개발'
+                }
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold focus:border-indigo-600 focus:outline-none"
               />
             </div>
@@ -463,12 +521,12 @@ export function RecordEditorModal({
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
                         trainingDivision === div
                           ? div === '직무연수'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'bg-sky-600 text-white shadow-xs'
+                            ? 'bg-[#00806a] text-white'
+                            : 'bg-[#e8743a] text-white'
                           : 'text-slate-600 hover:bg-indigo-50'
                       }`}
                     >
-                      {div === '직무연수' ? '✓ 직무연수 (통계 합산)' : '자율연수'}
+                      {div}
                     </button>
                   ))}
                 </div>
@@ -1055,6 +1113,128 @@ export function RecordEditorModal({
                   onChange={(e) => setOutcomes(e.target.value)}
                   placeholder="활동 성과, 수상/발표 내역, 추후 보완할 점을 기록하세요"
                   className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================
+              5. 대학원 학습 (Graduate Study) 섹션
+             ================================================================ */}
+          {templateType === 'grad' && (
+            <div className="space-y-4 p-5 rounded-2xl border border-violet-200 bg-violet-50/40">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-violet-950 flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-violet-600" />
+                  대학원 학습 기록
+                </h3>
+                <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-xl border border-violet-200">
+                  {GRAD_RECORD_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setGradType(t)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        gradType === t
+                          ? 'bg-violet-600 text-white'
+                          : 'text-slate-600 hover:bg-violet-50'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">대학원</label>
+                  <input
+                    type="text"
+                    value={gradSchool}
+                    onChange={(e) => setGradSchool(e.target.value)}
+                    placeholder="예: ○○대학교 교육대학원"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">전공 / 과정</label>
+                  <input
+                    type="text"
+                    value={gradMajor}
+                    onChange={(e) => setGradMajor(e.target.value)}
+                    placeholder="예: 화학교육 전공 (석사)"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-5">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {gradType === '논문·연구' ? '논문 / 연구 주제' : '과목명 · 세미나명'}
+                  </label>
+                  <input
+                    type="text"
+                    value={courseName}
+                    onChange={(e) => setCourseName(e.target.value)}
+                    placeholder={gradType === '논문·연구' ? '예: 고등학생 화학 반응 오개념 연구' : '예: 과학교육론 특강'}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">학기</label>
+                  <input
+                    type="text"
+                    value={gradSemester}
+                    onChange={(e) => setGradSemester(e.target.value)}
+                    placeholder="2026-1학기"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">교수</label>
+                  <input
+                    type="text"
+                    value={professor}
+                    onChange={(e) => setProfessor(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">학점</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={credits}
+                    onChange={(e) => setCredits(parseFloat(e.target.value) || 0)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">공부한 내용</label>
+                <textarea
+                  rows={5}
+                  value={studyNotes}
+                  onChange={(e) => setStudyNotes(e.target.value)}
+                  placeholder="강의·세미나·읽은 논문에서 배운 핵심 개념, 이론, 인상 깊은 내용을 자유롭게 정리하세요"
+                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  수업·현장 적용 및 성찰
+                </label>
+                <textarea
+                  rows={3}
+                  value={applicationNotes}
+                  onChange={(e) => setApplicationNotes(e.target.value)}
+                  placeholder="배운 내용을 내 수업이나 학교 현장에 어떻게 연결할지 적어보세요"
+                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed"
                 />
               </div>
             </div>

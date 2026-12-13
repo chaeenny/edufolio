@@ -1,26 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Cloud,
-  RefreshCw,
-  HardDrive,
-  Plus,
-  Search,
-  LayoutDashboard,
-  LayoutGrid,
-  Table as TableIcon,
   Columns3,
-  UploadCloud,
-  FlaskConical,
-  GraduationCap,
-  Paperclip,
-  Settings,
   Edit3,
-  FolderPlus,
+  LayoutGrid,
+  List,
+  Plus,
+  RefreshCw,
+  Search,
   Sparkles,
-  Calendar,
-  ExternalLink,
-  Eye,
-  FolderOpen,
+  UploadCloud,
+  X,
 } from 'lucide-react';
 import {
   AttachmentItem,
@@ -28,11 +17,17 @@ import {
   CloudConfig,
   CURRICULUM_2022_SUBJECTS,
   EduRecord,
+  GRAD_RECORD_TYPES,
   LabStage,
   SyncStatus,
-  ViewMode,
+  TrainingDivision,
 } from './types/edufolio';
-import { DEFAULT_CATEGORIES, INITIAL_SAMPLE_RECORDS, formatBytes } from './data/sampleData';
+import {
+  DEFAULT_CATEGORIES,
+  GRAD_CATEGORY,
+  INITIAL_SAMPLE_RECORDS,
+  emptyPayload,
+} from './data/sampleData';
 import {
   deleteCategoryFromCloud,
   deleteLocalCategory,
@@ -58,75 +53,109 @@ import { CategoryManagerModal } from './components/CategoryManagerModal';
 import { CloudSettingsModal } from './components/CloudSettingsModal';
 import { MediaViewerModal } from './components/MediaViewerModal';
 import { ExportBackupBar } from './components/ExportBackupBar';
+import {
+  DIVISION_COLORS,
+  HomeDashboard,
+  TrainingDivisionTabs,
+  divisionOf,
+  sumHours,
+} from './components/HomeDashboard';
 
 const LAB_STAGES: LabStage[] = ['아이디어', '예비실험', '수정보완', '완성/수업적용'];
+
+type Page = 'home' | 'records';
+type ListView = 'gallery' | 'table' | 'kanban';
 
 export function App() {
   const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
   const [records, setRecords] = useState<EduRecord[]>([]);
+
+  // Navigation
+  const [page, setPage] = useState<Page>('home');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
+  const [listView, setListView] = useState<ListView>('gallery');
+
+  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState<string>('all');
-  const [selectedTag, setSelectedTag] = useState<string>('all');
-  const [selectedTrainingDiv, setSelectedTrainingDiv] = useState<'all' | '직무연수' | '자율연수'>('all');
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  const [selectedTrainingDiv, setSelectedTrainingDiv] = useState<'all' | TrainingDivision>('all');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
+  const [selectedSemester, setSelectedSemester] = useState<string>('all');
+  const [selectedGradType, setSelectedGradType] = useState<string>('all');
 
   // Cloud & Realtime Sync state
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>(getCloudConfig());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
-  const [realtimeBanner, setRealtimeBanner] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   // Modals
   const [showCloudModal, setShowCloudModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
-
   const [showEditorModal, setShowEditorModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<EduRecord | null>(null);
-
+  const [editorCategoryId, setEditorCategoryId] = useState<string | null>(null);
   const [activeDetailRecordId, setActiveDetailRecordId] = useState<string | null>(null);
   const [quickUpdateRecord, setQuickUpdateRecord] = useState<EduRecord | null>(null);
-
-  // Media Lightbox / PDF / Video Viewer
   const [viewerState, setViewerState] = useState<{
     attachments: AttachmentItem[];
     index: number;
   } | null>(null);
 
-  // Global Window Drag-and-Drop
   const [globalDragOverlay, setGlobalDragOverlay] = useState(false);
   const quickFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const anyModalOpen =
+    showEditorModal ||
+    Boolean(activeDetailRecordId) ||
+    Boolean(quickUpdateRecord) ||
+    showCloudModal ||
+    showCategoryModal ||
+    Boolean(viewerState);
+
+  // Lock background scroll while a modal is open (scrollbar-gutter keeps width stable)
+  useEffect(() => {
+    document.documentElement.classList.toggle('modal-open', anyModalOpen);
+  }, [anyModalOpen]);
 
   const activeDetailRecord = useMemo(
     () => records.find((r) => r.id === activeDetailRecordId) || null,
     [records, activeDetailRecordId]
   );
 
-  // Load initial data from IndexedDB (and seed sample records on first visit)
+  // ───────────────────────── Data loading ─────────────────────────
   const loadFromStorage = useCallback(async () => {
     let localCats = await getAllLocalCategories();
     if (localCats.length === 0) {
-      for (const c of DEFAULT_CATEGORIES) {
-        await saveLocalCategory(c);
-      }
-      localCats = DEFAULT_CATEGORIES;
+      for (const c of DEFAULT_CATEGORIES) await saveLocalCategory(c);
+      localCats = [...DEFAULT_CATEGORIES];
+      localStorage.setItem('edufolio_grad_added_v1', 'true');
     } else {
-      // Auto-update old default PLC category name to '연구회 · 교학공'
       const plcCat = localCats.find((c) => c.id === 'plc');
       if (plcCat && plcCat.name.includes('교사학습공동체')) {
         plcCat.name = '연구회 · 교학공';
         await saveLocalCategory(plcCat);
       }
+      // One-time migration: add the 대학원 학습 category for existing users
+      if (
+        !localStorage.getItem('edufolio_grad_added_v1') &&
+        !localCats.some((c) => c.templateType === 'grad' || c.id === 'grad')
+      ) {
+        await saveLocalCategory(GRAD_CATEGORY);
+        localCats = [...localCats, GRAD_CATEGORY].sort(
+          (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+        );
+        if (getCloudConfig().enabled) syncCategoryToCloud(GRAD_CATEGORY);
+      }
+      localStorage.setItem('edufolio_grad_added_v1', 'true');
     }
     setCategories(localCats);
 
     let localRecs = await getAllLocalRecords();
     const seededFlag = localStorage.getItem('edufolio_seeded_v1');
     if (localRecs.length === 0 && !seededFlag) {
-      for (const r of INITIAL_SAMPLE_RECORDS) {
-        await saveLocalRecord(r);
-      }
+      for (const r of INITIAL_SAMPLE_RECORDS) await saveLocalRecord(r);
       localStorage.setItem('edufolio_seeded_v1', 'true');
       localRecs = await getAllLocalRecords();
     }
@@ -137,7 +166,6 @@ export function App() {
     loadFromStorage();
   }, [loadFromStorage]);
 
-  // Setup Firebase Firestore Realtime Subscription (onSnapshot) when Cloud Config is active
   useEffect(() => {
     if (
       !cloudConfig.enabled ||
@@ -148,7 +176,6 @@ export function App() {
       setSyncStatus('local');
       return;
     }
-
     const unsubscribe = subscribeToFirestoreRealtime(cloudConfig, {
       onRecordsUpdated: async () => {
         await loadFromStorage();
@@ -156,17 +183,14 @@ export function App() {
       onCategoriesUpdated: async () => {
         await loadFromStorage();
       },
-      onStatusChange: (st) => {
-        setSyncStatus(st);
-      },
+      onStatusChange: (st) => setSyncStatus(st),
     });
-
     return () => {
       if (unsubscribe) unsubscribe();
     };
   }, [cloudConfig, loadFromStorage]);
 
-  // Save or Update Record handler
+  // ───────────────────────── Mutations ─────────────────────────
   const handleSaveRecord = useCallback(
     async (record: EduRecord) => {
       if (cloudConfig.enabled) setSyncStatus('syncing');
@@ -210,7 +234,10 @@ export function App() {
     async (id: string) => {
       if (cloudConfig.enabled) setSyncStatus('syncing');
       await deleteLocalCategory(id);
-      if (selectedCategoryId === id) setSelectedCategoryId('all');
+      if (selectedCategoryId === id) {
+        setSelectedCategoryId('all');
+        setPage('home');
+      }
       await loadFromStorage();
       if (cloudConfig.enabled) {
         const ok = await deleteCategoryFromCloud(id);
@@ -220,16 +247,74 @@ export function App() {
     [cloudConfig.enabled, loadFromStorage, selectedCategoryId]
   );
 
-  // Global Clipboard Paste (Ctrl+V / Cmd+V)
+  // ───────────────────────── Navigation helpers ─────────────────────────
+  const resetSubFilters = () => {
+    setSelectedTrainingDiv('all');
+    setSelectedSubjectFilter('all');
+    setSelectedSemester('all');
+    setSelectedGradType('all');
+    setSelectedMonth(null);
+  };
+
+  const goHome = () => {
+    setPage('home');
+    setSelectedCategoryId('all');
+    setSearchQuery('');
+    resetSubFilters();
+    window.scrollTo({ top: 0 });
+  };
+
+  const openCategory = (categoryId: string, division?: TrainingDivision) => {
+    setPage('records');
+    setSelectedCategoryId(categoryId);
+    resetSubFilters();
+    if (division) setSelectedTrainingDiv(division);
+    window.scrollTo({ top: 0 });
+  };
+
+  const openNewRecord = (categoryId?: string) => {
+    setEditingRecord(null);
+    setEditorCategoryId(categoryId || null);
+    setShowEditorModal(true);
+  };
+
+  const defaultNewCategoryId =
+    selectedCategoryId !== 'all'
+      ? selectedCategoryId
+      : categories.find((c) => c.templateType === 'lab')?.id || categories[0]?.id || 'lab';
+
+  // ───────────────────────── Quick file capture ─────────────────────────
+  const createRecordFromFiles = useCallback(
+    (uploaded: AttachmentItem[], title: string, tag: string, summary: string) => {
+      const today = new Date().toISOString().slice(0, 10);
+      setEditingRecord({
+        id: `rec_${Date.now()}`,
+        categoryId: defaultNewCategoryId,
+        title,
+        date: today,
+        year: new Date().getFullYear(),
+        tags: [tag],
+        summary,
+        pinned: false,
+        payload: emptyPayload(),
+        attachments: uploaded,
+        links: [],
+        versionHistory: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      setEditorCategoryId(null);
+      setShowEditorModal(true);
+    },
+    [defaultNewCategoryId]
+  );
+
   useEffect(() => {
     const onGlobalPaste = async (e: ClipboardEvent) => {
-      if (showEditorModal || activeDetailRecordId || quickUpdateRecord) return;
+      if (anyModalOpen) return;
       if (!e.clipboardData || !e.clipboardData.files.length) return;
-
       const files = Array.from(e.clipboardData.files);
-      if (files.length === 0) return;
-
-      setRealtimeBanner(`클립보드 파일 ${files.length}개를 불러오는 중...`);
+      setToast(`클립보드 파일 ${files.length}개를 불러오는 중...`);
       const uploaded: AttachmentItem[] = [];
       for (const f of files) {
         const named =
@@ -240,922 +325,538 @@ export function App() {
                 `클립보드캡처_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.png`,
                 { type: f.type || 'image/png' }
               );
-        const att = await uploadFileAttachment(named, '실험성공');
-        uploaded.push(att);
+        uploaded.push(await uploadFileAttachment(named, '일반'));
       }
-      setRealtimeBanner(null);
-
-      const targetCat =
-        selectedCategoryId === 'all' ? 'lab' : selectedCategoryId;
-      const today = new Date().toISOString().slice(0, 10);
-      setEditingRecord({
-        id: `rec_${Date.now()}`,
-        categoryId: targetCat,
-        title: `클립보드 붙여넣기 자료 (${uploaded[0]?.name || '캡처 이미지'})`,
-        date: today,
-        year: new Date().getFullYear(),
-        tags: ['빠른첨부'],
-        summary: 'Ctrl+V 클립보드 붙여넣기로 생성된 아카이브 기록입니다.',
-        pinned: false,
-        payload: {
-          institution: '',
-          hours: 0,
-          trainingType: '실습',
-          keyLearnings: '',
-          classroomIdeas: '',
-          groupName: '',
-          participants: '',
-          topic: '',
-          sharedContent: '',
-          meetingMinutes: '',
-          gradeSubject: '',
-          unitName: '',
-          stage: '예비실험',
-          hypothesis: '',
-          materialsChecklist: [],
-          procedure: '',
-          observationsData: '',
-          trialAndErrorNotes: '',
-          improvementTips: '',
-          safetyNotes: '',
-          organizationOrRole: '',
-          status: '예비실험',
-          keyPoints: '',
-          outcomes: '',
-        },
-        attachments: uploaded,
-        links: [],
-        versionHistory: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-      setShowEditorModal(true);
+      setToast(null);
+      createRecordFromFiles(
+        uploaded,
+        `붙여넣은 자료 (${uploaded[0]?.name || '캡처 이미지'})`,
+        '빠른첨부',
+        'Ctrl+V 붙여넣기로 만든 기록입니다.'
+      );
     };
-
     window.addEventListener('paste', onGlobalPaste);
     return () => window.removeEventListener('paste', onGlobalPaste);
-  }, [
-    showEditorModal,
-    activeDetailRecordId,
-    quickUpdateRecord,
-    selectedCategoryId,
-  ]);
+  }, [anyModalOpen, createRecordFromFiles]);
 
-  // Global drop or Quick Dropzone handler
-  const handleGlobalBackgroundDrop = async (fileList: FileList) => {
+  const handleFilesDrop = async (fileList: FileList) => {
     const files = Array.from(fileList);
     if (files.length === 0) return;
-
-    setRealtimeBanner(`드롭한 파일 ${files.length}개 처리 중...`);
+    setToast(`파일 ${files.length}개 처리 중...`);
     const uploaded: AttachmentItem[] = [];
-    for (const f of files) {
-      const att = await uploadFileAttachment(f, '실험성공');
-      uploaded.push(att);
-    }
-    setRealtimeBanner(null);
-
-    const targetCat = selectedCategoryId === 'all' ? 'lab' : selectedCategoryId;
-    const today = new Date().toISOString().slice(0, 10);
-    setEditingRecord({
-      id: `rec_${Date.now()}`,
-      categoryId: targetCat,
-      title: `${files[0].name.replace(/\.[^/.]+$/, '')}`,
-      date: today,
-      year: new Date().getFullYear(),
-      tags: ['드래그앤드롭'],
-      summary: `${files.length}개의 첨부파일을 드래그 앤 드롭하여 생성한 기록입니다.`,
-      pinned: false,
-      payload: {
-        institution: '',
-        hours: 0,
-        trainingType: '실습',
-        keyLearnings: '',
-        classroomIdeas: '',
-        groupName: '',
-        participants: '',
-        topic: '',
-        sharedContent: '',
-        meetingMinutes: '',
-        gradeSubject: '',
-        unitName: '',
-        stage: '예비실험',
-        hypothesis: '',
-        materialsChecklist: [],
-        procedure: '',
-        observationsData: '',
-        trialAndErrorNotes: '',
-        improvementTips: '',
-        safetyNotes: '',
-        organizationOrRole: '',
-        status: '예비실험',
-        keyPoints: '',
-        outcomes: '',
-      },
-      attachments: uploaded,
-      links: [],
-      versionHistory: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    setShowEditorModal(true);
+    for (const f of files) uploaded.push(await uploadFileAttachment(f, '일반'));
+    setToast(null);
+    createRecordFromFiles(
+      uploaded,
+      files[0].name.replace(/\.[^/.]+$/, ''),
+      '드래그앤드롭',
+      `${files.length}개의 파일로 만든 기록입니다.`
+    );
   };
 
-  // Filtered Records & Aggregated Statistics
+  // ───────────────────────── Derived data ─────────────────────────
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const currentCategory = selectedCategoryId !== 'all' ? categoryMap.get(selectedCategoryId) : undefined;
+  const currentTemplate = currentCategory?.templateType;
+
   const availableYears = useMemo(() => {
     const years = new Set<number>(records.map((r) => r.year));
     return Array.from(years).sort((a, b) => b - a);
   }, [records]);
 
-  const filteredRecords = useMemo(() => {
+  // Records narrowed by category + year + month + search (before sub-tab filters)
+  const scopedRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return records.filter((rec) => {
-      if (selectedCategoryId !== 'all' && rec.categoryId !== selectedCategoryId) {
-        return false;
+      if (selectedCategoryId !== 'all' && rec.categoryId !== selectedCategoryId) return false;
+      if (selectedYear !== 'all' && String(rec.year) !== selectedYear) return false;
+      if (selectedMonth && Number(rec.date?.slice(5, 7)) !== selectedMonth) return false;
+      if (q) {
+        const hay = [
+          rec.title,
+          rec.summary,
+          ...(rec.tags || []),
+          JSON.stringify(rec.payload || {}),
+          ...(rec.attachments || []).map((a) => a.name),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
       }
-      if (selectedYear !== 'all' && String(rec.year) !== selectedYear) {
-        return false;
+      return true;
+    });
+  }, [records, selectedCategoryId, selectedYear, selectedMonth, searchQuery]);
+
+  const filteredRecords = useMemo(() => {
+    return scopedRecords.filter((rec) => {
+      if (currentTemplate === 'training' && selectedTrainingDiv !== 'all') {
+        if (divisionOf(rec) !== selectedTrainingDiv) return false;
       }
-      if (selectedTag !== 'all' && !(rec.tags || []).includes(selectedTag)) {
-        return false;
-      }
-      if (selectedTrainingDiv !== 'all') {
-        if (rec.categoryId !== 'training') return false;
-        const div = rec.payload?.trainingDivision || '직무연수';
-        if (div !== selectedTrainingDiv) return false;
-      }
-      if (selectedSubjectFilter !== 'all') {
+      if ((currentTemplate === 'lab' || currentTemplate === 'plc') && selectedSubjectFilter !== 'all') {
         if ((rec.payload?.gradeSubject || '') !== selectedSubjectFilter) return false;
       }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const inTitle = rec.title.toLowerCase().includes(q);
-        const inSummary = (rec.summary || '').toLowerCase().includes(q);
-        const inTags = (rec.tags || []).some((t) => t.toLowerCase().includes(q));
-        const inPayload = JSON.stringify(rec.payload || {})
-          .toLowerCase()
-          .includes(q);
-        const inFiles = (rec.attachments || []).some((a) =>
-          a.name.toLowerCase().includes(q)
-        );
-        return inTitle || inSummary || inTags || inPayload || inFiles;
+      if (currentTemplate === 'grad') {
+        if (selectedSemester !== 'all' && rec.payload?.gradSemester !== selectedSemester) return false;
+        if (selectedGradType !== 'all' && (rec.payload?.gradType || '수업') !== selectedGradType)
+          return false;
       }
       return true;
     });
   }, [
-    records,
-    selectedCategoryId,
-    selectedYear,
-    selectedTag,
+    scopedRecords,
+    currentTemplate,
     selectedTrainingDiv,
     selectedSubjectFilter,
-    searchQuery,
+    selectedSemester,
+    selectedGradType,
   ]);
 
-  const stats = useMemo(() => {
-    const trainingRecords = records.filter((r) => r.categoryId === 'training');
-    const totalTrainingHours = trainingRecords.reduce(
-      (sum, r) => sum + (Number(r.payload?.hours) || 0),
-      0
-    );
-    const jikmuHours = trainingRecords
-      .filter((r) => (r.payload?.trainingDivision || '직무연수') === '직무연수')
-      .reduce((sum, r) => sum + (Number(r.payload?.hours) || 0), 0);
-    const jayulHours = trainingRecords
-      .filter((r) => r.payload?.trainingDivision === '자율연수')
-      .reduce((sum, r) => sum + (Number(r.payload?.hours) || 0), 0);
-    const totalAttachments = records.reduce(
-      (sum, r) => sum + (r.attachments?.length || 0),
-      0
-    );
-    const totalStorageBytes = records.reduce(
-      (sum, r) =>
-        sum +
-        (r.attachments || []).reduce((acc, a) => acc + (Number(a.size) || 0), 0),
-      0
-    );
-    const completedLabs = records.filter(
-      (r) => r.categoryId === 'lab' && r.payload?.stage === '완성/수업적용'
-    ).length;
-    const totalLabs = records.filter((r) => r.categoryId === 'lab').length;
-    return {
-      totalRecords: records.length,
-      totalTrainingHours,
-      jikmuHours,
-      jayulHours,
-      totalAttachments,
-      totalStorageBytes,
-      completedLabs,
-      totalLabs,
-    };
-  }, [records]);
-
-  const categoryMap = useMemo(
-    () => new Map(categories.map((c) => [c.id, c])),
-    [categories]
+  const gradSemesters = useMemo(
+    () =>
+      Array.from(
+        new Set(scopedRecords.map((r) => r.payload?.gradSemester).filter(Boolean) as string[])
+      )
+        .sort()
+        .reverse(),
+    [scopedRecords]
   );
 
+  const kanbanAllowed = !currentTemplate || currentTemplate === 'lab' || currentTemplate === 'custom';
+  const effectiveView: ListView = listView === 'kanban' && !kanbanAllowed ? 'gallery' : listView;
+
+  // Search jumps to the record list so results are visible right away
+  const onSearchChange = (v: string) => {
+    setSearchQuery(v);
+    if (v.trim() && page === 'home') {
+      setPage('records');
+      setSelectedCategoryId('all');
+      resetSubFilters();
+    }
+  };
+
+  const syncLabel =
+    syncStatus === 'cloud'
+      ? '동기화됨'
+      : syncStatus === 'syncing'
+      ? '동기화 중'
+      : syncStatus === 'error'
+      ? '연결 확인'
+      : '이 기기에 저장';
+  const syncDot =
+    syncStatus === 'cloud'
+      ? 'bg-emerald-500'
+      : syncStatus === 'syncing'
+      ? 'bg-sky-500'
+      : syncStatus === 'error'
+      ? 'bg-amber-500'
+      : 'bg-slate-300';
+
+  // ───────────────────────── Render ─────────────────────────
   return (
     <div
       onDragOver={(e) => {
-        if (!showEditorModal && !activeDetailRecordId && !quickUpdateRecord) {
-          e.preventDefault();
-          setGlobalDragOverlay(true);
-        }
+        if (anyModalOpen || !e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        if (!globalDragOverlay) setGlobalDragOverlay(true);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) {
-          setGlobalDragOverlay(false);
-        }
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+        setGlobalDragOverlay(false);
       }}
       onDrop={async (e) => {
-        if (!showEditorModal && !activeDetailRecordId && !quickUpdateRecord) {
-          e.preventDefault();
-          setGlobalDragOverlay(false);
-          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            await handleGlobalBackgroundDrop(e.dataTransfer.files);
-          }
-        }
+        if (anyModalOpen || !e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setGlobalDragOverlay(false);
+        if (e.dataTransfer.files?.length) await handleFilesDrop(e.dataTransfer.files);
       }}
-      className="min-h-screen flex flex-col bg-slate-50/70 text-slate-900"
+      className="min-h-screen flex flex-col bg-canvas text-ink"
     >
-      {/* Hidden input for Quick Dropzone click */}
       <input
         ref={quickFileInputRef}
         type="file"
         multiple
         className="hidden"
         onChange={async (e) => {
-          if (e.target.files && e.target.files.length > 0) {
-            await handleGlobalBackgroundDrop(e.target.files);
+          if (e.target.files?.length) {
+            await handleFilesDrop(e.target.files);
             e.target.value = '';
           }
         }}
       />
 
-      {/* Global Drag Banner when dragging over background */}
       {globalDragOverlay && (
-        <div
-          onDragLeave={() => setGlobalDragOverlay(false)}
-          className="fixed inset-4 z-50 rounded-3xl border-4 border-dashed border-indigo-500 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center text-white pointer-events-none"
-        >
-          <div className="w-20 h-20 rounded-2xl bg-indigo-600 flex items-center justify-center mb-4 animate-bounce">
-            <UploadCloud className="w-10 h-10 text-white" />
+        <div className="fixed inset-4 z-50 rounded-feature border-2 border-dashed border-ink bg-canvas/90 flex flex-col items-center justify-center pointer-events-none animate-fade-in">
+          <div className="w-16 h-16 rounded-2xl bg-ink text-white flex items-center justify-center mb-4">
+            <UploadCloud className="w-8 h-8" />
           </div>
-          <h2 className="text-2xl font-extrabold">
-            여기에 파일을 놓아 업로드하세요
-          </h2>
-          <p className="text-sm text-indigo-200 mt-1.5">
-            카드 위에 놓으면 해당 기록에 첨부되고, 빈 곳에 놓으면 새 기록이 작성됩니다.
-          </p>
+          <h2 className="display text-[28px]">여기에 놓으면 새 기록이 만들어져요</h2>
+          <p className="text-sm text-ink-muted mt-2">기록 카드 위에 놓으면 그 기록에 바로 첨부됩니다.</p>
         </div>
       )}
 
-      {/* Realtime Notification Toast */}
-      {realtimeBanner && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-xl flex items-center gap-2.5">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>{realtimeBanner}</span>
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-full bg-ink text-white text-sm font-medium shadow-lift flex items-center gap-2 animate-fade-up">
+          <Sparkles className="w-4 h-4 text-brand-ochre" />
+          {toast}
         </div>
       )}
 
-      {/* =====================================================================
-          Clean Top Navigation Header
-         ===================================================================== */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Brand Logo */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-xs">
-              <FlaskConical className="w-5 h-5" />
-            </div>
-            <span className="font-extrabold text-base sm:text-lg tracking-tight text-slate-900">
-              EduFolio <span className="text-indigo-600">Cloud</span>
+      {/* ─────────────── Header ─────────────── */}
+      <header className="sticky top-0 z-30 bg-canvas/95 backdrop-blur border-b border-hairline">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3 sm:gap-6">
+          <button
+            type="button"
+            onClick={goHome}
+            className="flex items-center gap-2.5 shrink-0 rounded-xl pressable"
+            title="전체 대시보드로"
+          >
+            <span className="w-9 h-9 rounded-xl bg-ink text-white flex items-center justify-center text-lg font-semibold tracking-tighter">
+              e
             </span>
+            <span className="text-xl font-semibold tracking-[-0.04em] text-ink">Edufolio</span>
+          </button>
+
+          <div className="flex-1 max-w-md relative">
+            <Search className="w-4 h-4 text-ink-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="기록 검색"
+              className="w-full h-10 pl-10 pr-9 rounded-xl bg-white border border-hairline text-sm placeholder:text-ink-soft focus:outline-none focus:border-ink transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-ink-soft hover:text-ink"
+                aria-label="검색어 지우기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          {/* Global Search Bar */}
-          <div className="flex-1 max-w-md">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="연수명, 실험 키워드, 파일명 검색..."
-                className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/60 focus:bg-white border border-transparent focus:border-indigo-500 text-xs sm:text-sm focus:outline-none transition"
-              />
-            </div>
-          </div>
-
-          {/* Right Sync Status Badge + New Record CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             <button
               type="button"
               onClick={() => setShowCloudModal(true)}
-              className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition ${
-                syncStatus === 'cloud'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : syncStatus === 'syncing'
-                  ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
-                  : syncStatus === 'error'
-                  ? 'bg-amber-50 border-amber-300 text-amber-900'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-              title="클라우드 연동 설정"
+              className="hidden sm:inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-sm text-ink-muted hover:bg-cream-card hover:text-ink pressable"
+              title="클라우드 동기화 설정"
             >
-              {syncStatus === 'cloud' && <span>Cloud Synced 🟢</span>}
-              {syncStatus === 'syncing' && (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-600" />
-                  <span>동기화 중... 🔄</span>
-                </>
+              {syncStatus === 'syncing' ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <span className={`w-2 h-2 rounded-full ${syncDot}`} />
               )}
-              {syncStatus === 'local' && <span>로컬 저장 모드 ⚪</span>}
-              {syncStatus === 'error' && <span>연동 점검 필요 ⚠️</span>}
-              <Settings className="w-3.5 h-3.5 text-slate-400 hidden sm:inline" />
+              <span className="w-[84px] text-left whitespace-nowrap">{syncLabel}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditingRecord(null);
-                setShowEditorModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold transition shadow-xs"
-            >
+            <button type="button" onClick={() => openNewRecord()} className="btn-primary h-10 px-4">
               <Plus className="w-4 h-4" />
-              <span>새 기록 작성</span>
+              <span className="hidden sm:inline">새 기록</span>
             </button>
           </div>
         </div>
+
+        {/* Category navigation */}
+        <nav className="max-w-6xl mx-auto px-4 sm:px-6 h-12 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+          <button
+            type="button"
+            onClick={goHome}
+            className={`pill ${page === 'home' ? 'pill-active' : 'pill-idle'}`}
+          >
+            대시보드
+          </button>
+          <button
+            type="button"
+            onClick={() => openCategory('all')}
+            className={`pill ${
+              page === 'records' && selectedCategoryId === 'all' ? 'pill-active' : 'pill-idle'
+            }`}
+          >
+            전체 기록
+            <span className="text-xs opacity-60 tabular-nums">{records.length}</span>
+          </button>
+          <span className="w-px h-5 bg-hairline mx-1 shrink-0" />
+          {categories.map((cat) => {
+            const active = page === 'records' && selectedCategoryId === cat.id;
+            const count = records.filter((r) => r.categoryId === cat.id).length;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => openCategory(cat.id)}
+                className={`pill ${active ? 'pill-active' : 'pill-idle'}`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ background: COLOR_PALETTE[cat.color || 'indigo'].hex }}
+                />
+                {cat.name.replace(/\s*\(.*\)\s*/g, '')}
+                <span className="text-xs opacity-60 tabular-nums">{count}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCategory(null);
+              setShowCategoryModal(true);
+            }}
+            className="pill pill-idle"
+            title="카테고리 추가"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </nav>
       </header>
 
-      {/* =====================================================================
-          Main Workspace Layout (Clean Sidebar + Focused Content Area)
-         ===================================================================== */}
-      <div className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 flex-1 flex flex-col lg:flex-row gap-6">
-        {/* Left Sidebar: Full-width Categories (No Truncation) & Quick Drop */}
-        <aside className="w-full lg:w-72 shrink-0 space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 space-y-2">
-            <div className="flex items-center justify-between px-2 py-1">
-              <span className="text-xs font-bold text-slate-400">카테고리</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingCategory(null);
+      {/* ─────────────── Main ─────────────── */}
+      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 pb-24 flex-1">
+        {page === 'home' ? (
+          <HomeDashboard
+            records={records}
+            categories={categories}
+            selectedYear={selectedYear}
+            availableYears={availableYears}
+            onChangeYear={setSelectedYear}
+            onOpenCategory={openCategory}
+            onOpenMonth={(year, month) => {
+              setSelectedYear(String(year));
+              openCategory('all');
+              setSelectedMonth(month);
+            }}
+            onOpenRecord={setActiveDetailRecordId}
+            onNewRecord={openNewRecord}
+          />
+        ) : (
+          <div className="pt-6 sm:pt-8 space-y-6 animate-fade-in" key={selectedCategoryId}>
+            {/* Category hero band */}
+            {currentCategory ? (
+              <CategoryBand
+                category={currentCategory}
+                count={scopedRecords.length}
+                onNew={() => openNewRecord(currentCategory.id)}
+                onEdit={() => {
+                  setEditingCategory(currentCategory);
                   setShowCategoryModal(true);
                 }}
-                className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-500"
-              >
-                <FolderPlus className="w-3.5 h-3.5" /> 추가
-              </button>
-            </div>
+              />
+            ) : (
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="eyebrow text-ink-muted">All records</p>
+                  <h1 className="display text-[32px] sm:text-[40px] mt-1">
+                    {searchQuery ? `“${searchQuery}” 검색 결과` : '전체 기록'}
+                  </h1>
+                </div>
+              </div>
+            )}
 
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategoryId('all');
-                  setSelectedTrainingDiv('all');
-                  setSelectedSubjectFilter('all');
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
-                  selectedCategoryId === 'all'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <LayoutGrid className="w-4 h-4 shrink-0" /> 전체 보기
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-md text-xs shrink-0 ${
-                    selectedCategoryId === 'all'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {records.length}
-                </span>
-              </button>
+            {/* Category-specific sub tabs */}
+            {currentTemplate === 'training' && (
+              <TrainingDivisionTabs
+                records={scopedRecords}
+                value={selectedTrainingDiv}
+                onChange={setSelectedTrainingDiv}
+              />
+            )}
 
-              {categories.map((cat) => {
-                const count = records.filter((r) => r.categoryId === cat.id).length;
-                const active = selectedCategoryId === cat.id;
-                const pal = COLOR_PALETTE[cat.color || 'indigo'];
-                return (
-                  <div
-                    key={cat.id}
-                    className={`group flex items-center justify-between rounded-xl transition ${
-                      active ? `${pal.lightBg}` : 'hover:bg-slate-100'
-                    }`}
-                  >
+            {currentTemplate === 'grad' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex flex-wrap gap-1 rounded-full bg-cream-card p-1">
+                  {['all', ...GRAD_RECORD_TYPES].map((t) => (
                     <button
+                      key={t}
                       type="button"
-                      onClick={() => {
-                        setSelectedCategoryId(cat.id);
-                        setSelectedTrainingDiv('all');
-                        setSelectedSubjectFilter('all');
-                      }}
-                      className="flex-1 flex items-center gap-2.5 px-3 py-2.5 text-left"
+                      onClick={() => setSelectedGradType(t)}
+                      className={`pill h-8 px-3.5 ${selectedGradType === t ? 'pill-active' : 'pill-idle'}`}
                     >
-                      <span
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                          active ? `${pal.bg} text-white` : `${pal.lightBg} ${pal.text}`
-                        }`}
-                      >
-                        <DynamicIcon name={cat.icon} className="w-3.5 h-3.5" />
-                      </span>
-                      <span
-                        className={`text-xs sm:text-[13px] font-bold leading-snug break-keep ${
-                          active ? pal.text : 'text-slate-700'
-                        }`}
-                      >
-                        {cat.name}
-                      </span>
+                      {t === 'all' ? '전체 유형' : t}
                     </button>
-
-                    <div className="flex items-center gap-1 pr-2.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingCategory(cat);
-                          setShowCategoryModal(true);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-slate-700 rounded transition"
-                        title="카테고리 편집"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                      </button>
-                      <span className="px-2 py-0.5 rounded-md text-xs font-semibold text-slate-500">
-                        {count}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Minimal Quick Drop Box */}
-          <div
-            onClick={() => quickFileInputRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            onDrop={async (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                await handleGlobalBackgroundDrop(e.dataTransfer.files);
-              }
-            }}
-            className="cursor-pointer rounded-2xl border border-dashed border-slate-300 hover:border-indigo-400 bg-white p-4 text-center space-y-1.5 transition"
-          >
-            <UploadCloud className="w-5 h-5 text-indigo-600 mx-auto" />
-            <p className="text-xs font-bold text-slate-700">
-              빠른 파일 업로드 (Drop / Ctrl+V)
-            </p>
-            <p className="text-[11px] text-slate-400">
-              파일을 이곳이나 각 카드 위에 놓으세요
-            </p>
-          </div>
-        </aside>
-
-        {/* Main Content Column */}
-        <main className="flex-1 min-w-0 space-y-5">
-          {/* =================================================================
-              Essential 3-Card Dashboard Summary (Only in Dashboard View)
-             ================================================================= */}
-          {viewMode === 'dashboard' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                  <FolderOpen className="w-5 h-5" />
+                  ))}
                 </div>
-                <div>
-                  <div className="text-xs font-medium text-slate-500">전체 기록 · 파일</div>
-                  <div className="text-lg font-extrabold text-slate-900">
-                    {stats.totalRecords}건{' '}
-                    <span className="text-xs font-semibold text-slate-400">
-                      (파일 {stats.totalAttachments}개)
-                    </span>
-                  </div>
+                {gradSemesters.length > 0 && (
+                  <select
+                    value={selectedSemester}
+                    onChange={(e) => setSelectedSemester(e.target.value)}
+                    className="h-10 rounded-xl border border-hairline bg-white px-3 text-sm focus:outline-none focus:border-ink"
+                  >
+                    <option value="all">모든 학기</option>
+                    {gradSemesters.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {/* Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex gap-1 rounded-xl bg-cream-card p-1">
+                  {(
+                    [
+                      ['gallery', LayoutGrid, '카드'],
+                      ['table', List, '목록'],
+                      ...(kanbanAllowed ? [['kanban', Columns3, '단계별']] : []),
+                    ] as [ListView, typeof LayoutGrid, string][]
+                  ).map(([key, Icon, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setListView(key)}
+                      className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium transition-colors ${
+                        effectiveView === key ? 'bg-white text-ink shadow-soft' : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      {label}
+                    </button>
+                  ))}
                 </div>
+
+                {selectedMonth && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMonth(null)}
+                    className="pill h-10 bg-ink text-white"
+                  >
+                    {selectedYear !== 'all' ? `${selectedYear}년 ` : ''}
+                    {selectedMonth}월
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                  <GraduationCap className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-slate-500">
-                    연수 이수시간 (직무 · 자율)
-                  </div>
-                  <div className="text-lg font-extrabold text-indigo-600 flex items-baseline gap-1.5">
-                    <span>직무 {stats.jikmuHours}h</span>
-                    <span className="text-xs font-semibold text-slate-400">
-                      (자율 {stats.jayulHours}h / 총 {stats.totalTrainingHours}h)
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                  <FlaskConical className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-slate-500">실험 교육자료 개발</div>
-                  <div className="text-lg font-extrabold text-slate-900">
-                    {stats.completedLabs}건 완성{' '}
-                    <span className="text-xs font-semibold text-slate-400">
-                      / 총 {stats.totalLabs}건
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* =================================================================
-              View Switcher + Year Filter + Export/Backup Control Bar
-             ================================================================= */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-3 flex flex-wrap items-center justify-between gap-3">
-            {/* View Mode Tabs */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setViewMode('dashboard')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  viewMode === 'dashboard'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <LayoutDashboard className="w-3.5 h-3.5" /> 대시보드
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('gallery')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  viewMode === 'gallery'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" /> 카드 뷰
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <TableIcon className="w-3.5 h-3.5" /> 테이블 뷰
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('kanban')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  viewMode === 'kanban'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Columns3 className="w-3.5 h-3.5" /> 단계별 칸반
-              </button>
-            </div>
-
-            {/* Right Controls: Context-aware Sub-filters + Year Filter + Excel Export */}
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedCategoryId === 'training' && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(currentTemplate === 'lab' || currentTemplate === 'plc') && (
+                  <select
+                    value={selectedSubjectFilter}
+                    onChange={(e) => setSelectedSubjectFilter(e.target.value)}
+                    className="h-10 rounded-xl border border-hairline bg-white px-3 text-sm focus:outline-none focus:border-ink"
+                  >
+                    <option value="all">모든 교과</option>
+                    {CURRICULUM_2022_SUBJECTS.map((subj) => (
+                      <option key={subj} value={subj}>
+                        {subj}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <select
-                  value={selectedTrainingDiv}
-                  onChange={(e) =>
-                    setSelectedTrainingDiv(
-                      e.target.value as 'all' | '직무연수' | '자율연수'
-                    )
-                  }
-                  className="rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-1.5 text-xs font-bold text-indigo-700 focus:outline-none cursor-pointer"
+                  value={selectedYear}
+                  onChange={(e) => {
+                    setSelectedYear(e.target.value);
+                    setSelectedMonth(null);
+                  }}
+                  className="h-10 rounded-xl border border-hairline bg-white px-3 text-sm focus:outline-none focus:border-ink"
                 >
-                  <option value="all">연수 구분 전체 (직무+자율)</option>
-                  <option value="직무연수">직무연수만 보기</option>
-                  <option value="자율연수">자율연수만 보기</option>
-                </select>
-              )}
-
-              {(selectedCategoryId === 'lab' || selectedCategoryId === 'plc') && (
-                <select
-                  value={selectedSubjectFilter}
-                  onChange={(e) => setSelectedSubjectFilter(e.target.value)}
-                  className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-1.5 text-xs font-bold text-amber-800 focus:outline-none cursor-pointer"
-                >
-                  <option value="all">2022 개정 교과 전체</option>
-                  {CURRICULUM_2022_SUBJECTS.map((subj) => (
-                    <option key={subj} value={subj}>
-                      {subj}
+                  <option value="all">전체 연도</option>
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={String(yr)}>
+                      {yr}년
                     </option>
                   ))}
                 </select>
-              )}
+                <ExportBackupBar
+                  records={filteredRecords}
+                  categories={categories}
+                  onAfterImport={loadFromStorage}
+                />
+              </div>
+            </div>
 
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-              >
-                <option value="all">전체 연도</option>
-                {availableYears.map((yr) => (
-                  <option key={yr} value={String(yr)}>
-                    {yr}년
-                  </option>
-                ))}
-              </select>
-
-              <ExportBackupBar
-                records={filteredRecords}
-                categories={categories}
-                onAfterImport={loadFromStorage}
+            {/* Content */}
+            {filteredRecords.length === 0 ? (
+              <EmptyState
+                onNew={() => openNewRecord(currentCategory?.id)}
+                onUpload={() => quickFileInputRef.current?.click()}
               />
-            </div>
-          </div>
-
-          {/* =================================================================
-              VIEW 1 & 2: Dashboard / Gallery Card View
-             ================================================================= */}
-          {(viewMode === 'dashboard' || viewMode === 'gallery') && (
-            <>
-              {filteredRecords.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-2">
-                  <FlaskConical className="w-8 h-8 text-slate-300 mx-auto" />
-                  <h3 className="text-sm font-bold text-slate-700">
-                    등록된 기록이 없습니다
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    우측 상단의 [새 기록 작성] 버튼을 누르거나 파일을 화면에 드래그해 보세요.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredRecords.map((rec) => {
-                    const cat =
-                      categoryMap.get(rec.categoryId) || DEFAULT_CATEGORIES[0];
-                    return (
-                      <RecordCard
-                        key={rec.id}
-                        record={rec}
-                        category={cat}
-                        onSelect={() => setActiveDetailRecordId(rec.id)}
-                        onQuickUpdate={() => setQuickUpdateRecord(rec)}
-                        onUpdateRecord={handleSaveRecord}
-                        onPreviewAttachment={(attachments, index) =>
-                          setViewerState({ attachments, index })
-                        }
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* =================================================================
-              VIEW 3: List / Table View
-             ================================================================= */}
-          {viewMode === 'table' && (
-            <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-              <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-700">
-                  조회된 내역 ({filteredRecords.length}건)
-                </span>
-                <div className="flex items-center gap-3 text-xs font-bold">
-                  <span className="text-indigo-700">
-                    직무연수 합계:{' '}
-                    {filteredRecords
-                      .filter(
-                        (r) =>
-                          r.categoryId === 'training' &&
-                          (r.payload?.trainingDivision || '직무연수') === '직무연수'
-                      )
-                      .reduce((acc, r) => acc + (Number(r.payload?.hours) || 0), 0)}
-                    시간
-                  </span>
-                  <span className="text-slate-400">|</span>
-                  <span className="text-sky-700">
-                    자율연수 합계:{' '}
-                    {filteredRecords
-                      .filter(
-                        (r) =>
-                          r.categoryId === 'training' &&
-                          r.payload?.trainingDivision === '자율연수'
-                      )
-                      .reduce((acc, r) => acc + (Number(r.payload?.hours) || 0), 0)}
-                    시간
-                  </span>
-                </div>
+            ) : effectiveView === 'gallery' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredRecords.map((rec) => (
+                  <RecordCard
+                    key={rec.id}
+                    record={rec}
+                    category={categoryMap.get(rec.categoryId) || DEFAULT_CATEGORIES[0]}
+                    onSelect={() => setActiveDetailRecordId(rec.id)}
+                    onQuickUpdate={() => setQuickUpdateRecord(rec)}
+                    onUpdateRecord={handleSaveRecord}
+                    onPreviewAttachment={(attachments, index) => setViewerState({ attachments, index })}
+                  />
+                ))}
               </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 bg-slate-50/50">
-                      <th className="py-3 px-4">카테고리</th>
-                      <th className="py-3 px-4">일자</th>
-                      <th className="py-3 px-4">제목</th>
-                      <th className="py-3 px-4">기관 · 모임 · 단원</th>
-                      <th className="py-3 px-4">시간 / 단계</th>
-                      <th className="py-3 px-4">첨부</th>
-                      <th className="py-3 px-4 text-right">업데이트</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200/80 text-xs sm:text-sm">
-                    {filteredRecords.map((rec) => {
-                      const cat =
-                        categoryMap.get(rec.categoryId) || DEFAULT_CATEGORIES[0];
-                      const pal = COLOR_PALETTE[cat.color || 'indigo'];
-                      return (
-                        <tr
-                          key={rec.id}
-                          onClick={() => setActiveDetailRecordId(rec.id)}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                          }}
-                          onDrop={async (e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (
-                              e.dataTransfer.files &&
-                              e.dataTransfer.files.length > 0
-                            ) {
-                              const files = Array.from(e.dataTransfer.files);
-                              const atts: AttachmentItem[] = [];
-                              for (const f of files) {
-                                atts.push(await uploadFileAttachment(f, '이수증'));
-                              }
-                              await handleSaveRecord({
-                                ...rec,
-                                attachments: [...rec.attachments, ...atts],
-                                updatedAt: new Date().toISOString(),
-                              });
-                            }
-                          }}
-                          className="hover:bg-slate-50 cursor-pointer transition"
-                        >
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold border ${pal.badge}`}
-                            >
-                              <DynamicIcon name={cat.icon} className="w-3 h-3" />
-                              {cat.name}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-500">
-                            {rec.date}
-                          </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-900 max-w-xs truncate">
-                            {rec.title}
-                          </td>
-                          <td className="py-3.5 px-4 text-xs text-slate-600">
-                            {rec.payload.institution ||
-                              rec.payload.groupName ||
-                              rec.payload.gradeSubject ||
-                              rec.payload.organizationOrRole ||
-                              '-'}
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap text-xs font-bold">
-                            {rec.categoryId === 'training' ? (
-                              <span className="text-indigo-600">
-                                {rec.payload.hours || 0}시간
-                              </span>
-                            ) : (
-                              <span className="text-amber-700">
-                                {rec.payload.stage || rec.payload.status || '완료'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-500">
-                            파일 {rec.attachments.length} · 링크 {rec.links.length}
-                          </td>
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setQuickUpdateRecord(rec);
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-600 hover:text-white text-xs font-semibold text-slate-700 transition"
-                            >
-                              + 버전
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* =================================================================
-              VIEW 4: Stage Kanban View
-             ================================================================= */}
-          {viewMode === 'kanban' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              {LAB_STAGES.map((stageName) => {
-                const stageRecords = filteredRecords.filter((r) => {
-                  const st = r.payload?.stage || r.payload?.status || '완성/수업적용';
-                  return st === stageName;
-                });
-
-                return (
-                  <div
-                    key={stageName}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={async (e) => {
-                      const draggedRecordId = e.dataTransfer.getData('text/record-id');
-                      if (draggedRecordId) {
+            ) : effectiveView === 'table' ? (
+              <RecordTable
+                records={filteredRecords}
+                categoryMap={categoryMap}
+                showTrainingTotals={!currentTemplate || currentTemplate === 'training'}
+                onOpen={setActiveDetailRecordId}
+                onQuickUpdate={setQuickUpdateRecord}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                {LAB_STAGES.map((stageName) => {
+                  const stageRecords = filteredRecords.filter(
+                    (r) => (r.payload?.stage || r.payload?.status || '완성/수업적용') === stageName
+                  );
+                  return (
+                    <div
+                      key={stageName}
+                      onDragOver={(e) => {
+                        if (e.dataTransfer.types.includes('text/record-id')) e.preventDefault();
+                      }}
+                      onDrop={async (e) => {
+                        const id = e.dataTransfer.getData('text/record-id');
+                        if (!id) return;
                         e.stopPropagation();
-                        const target = records.find((r) => r.id === draggedRecordId);
+                        const target = records.find((r) => r.id === id);
                         if (target) {
                           await handleSaveRecord({
                             ...target,
-                            payload: {
-                              ...target.payload,
-                              stage: stageName,
-                              status: stageName,
-                            },
+                            payload: { ...target.payload, stage: stageName, status: stageName },
                             updatedAt: new Date().toISOString(),
                           });
                         }
-                      }
-                    }}
-                    className="bg-slate-100/80 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col gap-2.5 min-h-[380px]"
-                  >
-                    <div className="flex items-center justify-between px-1">
-                      <h4 className="text-xs font-extrabold text-slate-700">
-                        {stageName}
-                      </h4>
-                      <span className="px-2 py-0.5 rounded-md bg-white text-slate-600 text-xs font-bold border border-slate-200">
-                        {stageRecords.length}
-                      </span>
-                    </div>
-
-                    <div className="space-y-2.5 flex-1">
+                      }}
+                      className="rounded-card bg-cream-soft border border-hairline p-3 flex flex-col gap-2 min-h-[360px]"
+                    >
+                      <div className="flex items-center justify-between px-1 py-1">
+                        <h4 className="text-sm font-semibold">{stageName}</h4>
+                        <span className="text-xs text-ink-muted tabular-nums">{stageRecords.length}</span>
+                      </div>
                       {stageRecords.map((rec) => {
-                        const cat =
-                          categoryMap.get(rec.categoryId) || DEFAULT_CATEGORIES[0];
-                        const pal = COLOR_PALETTE[cat.color || 'indigo'];
+                        const cat = categoryMap.get(rec.categoryId);
                         return (
                           <div
                             key={rec.id}
                             draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData('text/record-id', rec.id);
-                            }}
+                            onDragStart={(e) => e.dataTransfer.setData('text/record-id', rec.id)}
                             onClick={() => setActiveDetailRecordId(rec.id)}
-                            className="bg-white rounded-xl p-3.5 border border-slate-200/90 hover:border-indigo-400 cursor-pointer transition space-y-2"
+                            className="bg-white rounded-xl p-3.5 border border-hairline hover:border-slate-300 cursor-grab active:cursor-grabbing pressable space-y-1.5"
                           >
-                            <div className="flex items-center justify-between">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${pal.badge}`}
-                              >
-                                {cat.name}
-                              </span>
-                              <span className="text-[11px] font-bold text-slate-400">
-                                {rec.versionHistory?.[0]?.version || 'v1.0'}
-                              </span>
-                            </div>
-
-                            <h5 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2">
-                              {rec.title}
-                            </h5>
-
-                            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                            <span className="text-[11px] text-ink-muted">{cat?.name}</span>
+                            <h5 className="text-sm font-semibold line-clamp-2">{rec.title}</h5>
+                            <div className="flex justify-between text-[11px] text-ink-soft">
                               <span>{rec.date}</span>
-                              <span>파일 {rec.attachments.length}</span>
+                              <span>{rec.versionHistory?.[0]?.version || 'v1.0'}</span>
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </main>
-      </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
 
-      {/* =====================================================================
-          Modals
-         ===================================================================== */}
+      {/* ─────────────── Modals ─────────────── */}
       {showCloudModal && (
         <CloudSettingsModal
           config={cloudConfig}
@@ -1185,17 +886,14 @@ export function App() {
       {showEditorModal && (
         <RecordEditorModal
           categories={categories}
-          initialCategoryId={
-            selectedCategoryId === 'all' ? 'lab' : selectedCategoryId
-          }
+          initialCategoryId={editorCategoryId || defaultNewCategoryId}
           editingRecord={editingRecord}
           onSave={handleSaveRecord}
-          onPreviewAttachment={(attachments, index) =>
-            setViewerState({ attachments, index })
-          }
+          onPreviewAttachment={(attachments, index) => setViewerState({ attachments, index })}
           onClose={() => {
             setShowEditorModal(false);
             setEditingRecord(null);
+            setEditorCategoryId(null);
           }}
         />
       )}
@@ -1203,23 +901,16 @@ export function App() {
       {activeDetailRecord && (
         <RecordDetailModal
           record={activeDetailRecord}
-          category={
-            categoryMap.get(activeDetailRecord.categoryId) ||
-            DEFAULT_CATEGORIES[0]
-          }
+          category={categoryMap.get(activeDetailRecord.categoryId) || DEFAULT_CATEGORIES[0]}
           onUpdateRecord={handleSaveRecord}
           onEditClick={() => {
             setEditingRecord(activeDetailRecord);
             setActiveDetailRecordId(null);
             setShowEditorModal(true);
           }}
-          onQuickUpdateClick={() => {
-            setQuickUpdateRecord(activeDetailRecord);
-          }}
+          onQuickUpdateClick={() => setQuickUpdateRecord(activeDetailRecord)}
           onDeleteRecord={handleDeleteRecord}
-          onPreviewAttachment={(attachments, index) =>
-            setViewerState({ attachments, index })
-          }
+          onPreviewAttachment={(attachments, index) => setViewerState({ attachments, index })}
           onClose={() => setActiveDetailRecordId(null)}
         />
       )}
@@ -1228,9 +919,7 @@ export function App() {
         <QuickUpdateModal
           record={quickUpdateRecord}
           onSaveRecord={handleSaveRecord}
-          onPreviewAttachment={(attachments, index) =>
-            setViewerState({ attachments, index })
-          }
+          onPreviewAttachment={(attachments, index) => setViewerState({ attachments, index })}
           onClose={() => setQuickUpdateRecord(null)}
         />
       )}
@@ -1245,4 +934,174 @@ export function App() {
     </div>
   );
 }
+
+/* ───────────────────────── Sub components ───────────────────────── */
+
+function CategoryBand({
+  category,
+  count,
+  onNew,
+  onEdit,
+}: {
+  category: CategoryItem;
+  count: number;
+  onNew: () => void;
+  onEdit: () => void;
+}) {
+  const pal = COLOR_PALETTE[category.color || 'indigo'];
+  return (
+    <section
+      className={`rounded-feature p-6 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-6 ${pal.feature}`}
+    >
+      <div className="space-y-3 min-w-0">
+        <span
+          className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
+            pal.featureDark ? 'bg-white/15' : 'bg-white/50'
+          }`}
+        >
+          <DynamicIcon name={category.icon} className="w-5 h-5" />
+        </span>
+        <h1 className="display text-[30px] sm:text-[40px]">{category.name}</h1>
+        <p className={`text-sm max-w-xl ${pal.featureDark ? 'text-white/75' : 'text-ink/65'}`}>
+          {category.description} · {count}건
+        </p>
+      </div>
+      <div className="flex gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onEdit}
+          className={`inline-flex items-center justify-center h-11 w-11 rounded-xl pressable ${
+            pal.featureDark ? 'bg-white/15 hover:bg-white/25' : 'bg-white/45 hover:bg-white/70'
+          }`}
+          title="카테고리 편집"
+        >
+          <Edit3 className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onNew}
+          className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-white text-ink text-sm font-semibold hover:bg-canvas pressable"
+        >
+          <Plus className="w-4 h-4" /> 기록 추가
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function EmptyState({ onNew, onUpload }: { onNew: () => void; onUpload: () => void }) {
+  return (
+    <div className="rounded-feature bg-cream-soft border border-hairline p-12 text-center space-y-4">
+      <h3 className="display text-[24px]">아직 기록이 없어요</h3>
+      <p className="text-sm text-ink-muted">
+        새 기록을 작성하거나, 파일을 화면 아무 곳에나 끌어다 놓으세요.
+      </p>
+      <div className="flex justify-center gap-2">
+        <button type="button" onClick={onNew} className="btn-primary">
+          <Plus className="w-4 h-4" /> 새 기록
+        </button>
+        <button type="button" onClick={onUpload} className="btn-secondary">
+          <UploadCloud className="w-4 h-4" /> 파일로 시작
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RecordTable({
+  records,
+  categoryMap,
+  showTrainingTotals,
+  onOpen,
+  onQuickUpdate,
+}: {
+  records: EduRecord[];
+  categoryMap: Map<string, CategoryItem>;
+  showTrainingTotals: boolean;
+  onOpen: (id: string) => void;
+  onQuickUpdate: (r: EduRecord) => void;
+}) {
+  const training = records.filter((r) => categoryMap.get(r.categoryId)?.templateType === 'training');
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-5 py-3 border-b border-hairline flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-semibold">{records.length}건</span>
+        {showTrainingTotals && training.length > 0 && (
+          <span className="flex items-center gap-4 text-ink-muted">
+            {(['직무연수', '자율연수'] as TrainingDivision[]).map((d) => (
+              <span key={d} className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full" style={{ background: DIVISION_COLORS[d] }} />
+                {d} <b className="text-ink font-semibold">{sumHours(training.filter((r) => divisionOf(r) === d))}h</b>
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="text-xs text-ink-muted border-b border-hairline-soft">
+              <th className="py-3 px-5 font-medium">일자</th>
+              <th className="py-3 px-5 font-medium">제목</th>
+              <th className="py-3 px-5 font-medium">분류</th>
+              <th className="py-3 px-5 font-medium">세부</th>
+              <th className="py-3 px-5 font-medium text-right">파일</th>
+              <th className="py-3 px-5" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-hairline-soft">
+            {records.map((rec) => {
+              const cat = categoryMap.get(rec.categoryId);
+              const t = cat?.templateType;
+              const detail =
+                t === 'training'
+                  ? `${divisionOf(rec)} · ${rec.payload.hours || 0}h`
+                  : t === 'grad'
+                  ? [rec.payload.gradType, rec.payload.gradSemester].filter(Boolean).join(' · ')
+                  : t === 'plc'
+                  ? rec.payload.groupName
+                  : rec.payload.stage || rec.payload.status;
+              return (
+                <tr
+                  key={rec.id}
+                  onClick={() => onOpen(rec.id)}
+                  className="hover:bg-cream-soft cursor-pointer transition-colors"
+                >
+                  <td className="py-3.5 px-5 whitespace-nowrap text-ink-muted tabular-nums">{rec.date}</td>
+                  <td className="py-3.5 px-5 font-medium max-w-xs truncate">{rec.title}</td>
+                  <td className="py-3.5 px-5 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 text-ink-body">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ background: COLOR_PALETTE[cat?.color || 'indigo'].hex }}
+                      />
+                      {cat?.name}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-5 whitespace-nowrap text-ink-body">{detail || '-'}</td>
+                  <td className="py-3.5 px-5 text-right text-ink-muted tabular-nums">
+                    {rec.attachments.length}
+                  </td>
+                  <td className="py-3.5 px-5 text-right">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickUpdate(rec);
+                      }}
+                      className="px-3 py-1 rounded-full bg-cream-card hover:bg-ink hover:text-white text-xs font-medium transition-colors"
+                    >
+                      업데이트
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default App;

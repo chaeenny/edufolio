@@ -44,9 +44,13 @@ export function ExportBackupBar({
         r.payload.institution ||
         r.payload.groupName ||
         r.payload.gradeSubject ||
+        r.payload.courseName ||
         r.payload.organizationOrRole ||
         '';
       const stageOrType =
+        (r.categoryId === 'grad'
+          ? [r.payload.gradType, r.payload.gradSemester].filter(Boolean).join(' ')
+          : '') ||
         r.payload.stage || r.payload.trainingType || r.payload.status || '';
       const latestVer = r.versionHistory?.[0]?.version || 'v1.0';
       return [
@@ -73,7 +77,7 @@ export function ExportBackupBar({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `EduFolio_연수및활동이력_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Edufolio_연수및활동이력_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -82,10 +86,10 @@ export function ExportBackupBar({
     <button
       type="button"
       onClick={handleCsvExport}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 text-xs font-bold transition"
+      className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white hover:bg-cream-soft text-ink border border-hairline text-sm font-medium transition-colors"
       title="연수 시간 및 전체 활동 내역을 엑셀 파일로 내려받습니다"
     >
-      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> 엑셀 다운로드
+      <FileSpreadsheet className="w-4 h-4" /> 엑셀
     </button>
   );
 }

@@ -1,5 +1,56 @@
 import { CategoryItem, EduRecord, ExternalLinkItem } from '../types/edufolio';
 
+/** Blank payload containing every template field, so any record can switch templates safely. */
+export function emptyPayload(): EduRecord['payload'] {
+  return {
+    trainingDivision: '직무연수',
+    institution: '',
+    hours: 0,
+    trainingType: '원격',
+    keyLearnings: '',
+    classroomIdeas: '',
+    groupName: '',
+    participants: '',
+    topic: '',
+    sharedContent: '',
+    meetingMinutes: '',
+    gradeSubject: '',
+    unitName: '',
+    stage: '아이디어',
+    hypothesis: '',
+    materialsChecklist: [],
+    procedure: '',
+    observationsData: '',
+    trialAndErrorNotes: '',
+    improvementTips: '',
+    safetyNotes: '',
+    organizationOrRole: '',
+    status: '완성/수업적용',
+    keyPoints: '',
+    outcomes: '',
+    gradSchool: '',
+    gradMajor: '',
+    gradSemester: '',
+    gradType: '수업',
+    courseName: '',
+    professor: '',
+    credits: 0,
+    studyNotes: '',
+    applicationNotes: '',
+  };
+}
+
+export const GRAD_CATEGORY: CategoryItem = {
+  id: 'grad',
+  name: '대학원 학습',
+  icon: 'BookOpen',
+  color: 'violet',
+  description: '대학원 수업·세미나·과제·논문에서 공부한 내용과 현장 적용 아이디어 기록',
+  isDefault: true,
+  templateType: 'grad',
+  sortOrder: 3.5,
+};
+
 // Helper to create rich SVG data URLs for realistic lab/certificate/document previews
 function svgDataUrl(svgString: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svgString.trim())}`;
@@ -136,6 +187,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     templateType: 'lab',
     sortOrder: 3,
   },
+  GRAD_CATEGORY,
   {
     id: 'contest',
     name: '과학전람회 · 연구대회',
@@ -531,6 +583,44 @@ export const INITIAL_SAMPLE_RECORDS: EduRecord[] = [
     ],
     createdAt: '2026-11-16T11:20:00Z',
     updatedAt: '2026-11-16T11:20:00Z',
+  },
+  {
+    id: 'rec_grad_sample_2026',
+    categoryId: 'grad',
+    title: '과학교육론 세미나 — 개념변화 학습 모형 정리',
+    date: '2026-09-18',
+    year: 2026,
+    tags: ['대학원', '개념변화', '과학교육론'],
+    summary: 'Posner의 개념변화 조건 4가지를 정리하고 화학 반응 단원 오개념 수업에 연결해 본 기록입니다.',
+    pinned: false,
+    payload: {
+      ...emptyPayload(),
+      gradSchool: '○○대학교 교육대학원',
+      gradMajor: '화학교육 전공',
+      gradSemester: '2026-2학기',
+      gradType: '세미나',
+      courseName: '과학교육론 특강',
+      professor: '',
+      credits: 3,
+      studyNotes:
+        '• 개념변화의 조건: 불만족 → 이해 가능성 → 그럴듯함 → 생산성\n• 인지갈등 전략은 학생의 기존 개념을 먼저 드러내게 해야 효과적\n• 오개념 진단 도구(이단계 진단 문항) 제작 방법',
+      applicationNotes:
+        '산화·환원 단원 도입부에 "녹이 슬면 질량이 줄어든다" 예측 활동을 넣고, 실측 데이터로 인지갈등을 유도해 보기.',
+    },
+    attachments: [],
+    links: [],
+    versionHistory: [
+      {
+        id: 'ver_grad_1',
+        version: 'v1.0',
+        date: '2026-09-18',
+        note: '세미나 발표 내용 정리',
+        attachments: [],
+        links: [],
+      },
+    ],
+    createdAt: '2026-09-18T09:00:00Z',
+    updatedAt: '2026-09-18T09:00:00Z',
   },
 ];
 

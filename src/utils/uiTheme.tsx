@@ -52,6 +52,12 @@ export const COLOR_PALETTE: Record<
     badge: string;
     ring: string;
     dot: string;
+    /** Saturated Clay-style feature card surface */
+    feature: string;
+    /** true when the feature surface is dark and needs white text */
+    featureDark: boolean;
+    /** Hex used for charts / bars */
+    hex: string;
   }
 > = {
   indigo: {
@@ -62,6 +68,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
     ring: 'ring-indigo-500',
     dot: 'bg-indigo-500',
+    feature: 'bg-brand-teal text-white',
+    featureDark: true,
+    hex: '#1a3a3a',
   },
   emerald: {
     bg: 'bg-emerald-600',
@@ -71,6 +80,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
     ring: 'ring-emerald-500',
     dot: 'bg-emerald-500',
+    feature: 'bg-brand-mint text-ink',
+    featureDark: false,
+    hex: '#5fa892',
   },
   amber: {
     bg: 'bg-amber-600',
@@ -80,6 +92,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-amber-100 text-amber-800 border-amber-200',
     ring: 'ring-amber-500',
     dot: 'bg-amber-500',
+    feature: 'bg-brand-ochre text-ink',
+    featureDark: false,
+    hex: '#e8b94a',
   },
   rose: {
     bg: 'bg-rose-600',
@@ -89,6 +104,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-rose-100 text-rose-800 border-rose-200',
     ring: 'ring-rose-500',
     dot: 'bg-rose-500',
+    feature: 'bg-brand-pink text-white',
+    featureDark: true,
+    hex: '#ff4d8b',
   },
   sky: {
     bg: 'bg-sky-600',
@@ -98,6 +116,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-sky-100 text-sky-800 border-sky-200',
     ring: 'ring-sky-500',
     dot: 'bg-sky-500',
+    feature: 'bg-sky-200 text-ink',
+    featureDark: false,
+    hex: '#7cc3ec',
   },
   violet: {
     bg: 'bg-violet-600',
@@ -107,6 +128,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-violet-100 text-violet-800 border-violet-200',
     ring: 'ring-violet-500',
     dot: 'bg-violet-500',
+    feature: 'bg-brand-lavender text-ink',
+    featureDark: false,
+    hex: '#9a82e0',
   },
   teal: {
     bg: 'bg-teal-600',
@@ -116,6 +140,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-teal-100 text-teal-800 border-teal-200',
     ring: 'ring-teal-500',
     dot: 'bg-teal-500',
+    feature: 'bg-teal-800 text-white',
+    featureDark: true,
+    hex: '#115e59',
   },
   orange: {
     bg: 'bg-orange-600',
@@ -125,5 +152,8 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-orange-100 text-orange-800 border-orange-200',
     ring: 'ring-orange-500',
     dot: 'bg-orange-500',
+    feature: 'bg-brand-peach text-ink',
+    featureDark: false,
+    hex: '#ff9a5e',
   },
 };

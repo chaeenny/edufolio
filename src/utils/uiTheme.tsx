@@ -68,9 +68,9 @@ export const COLOR_PALETTE: Record<
     badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
     ring: 'ring-indigo-500',
     dot: 'bg-indigo-500',
-    feature: 'bg-brand-teal text-white',
+    feature: 'bg-[#6b6b6b] text-white',
     featureDark: true,
-    hex: '#1a3a3a',
+    hex: '#8a8a8a',
   },
   emerald: {
     bg: 'bg-emerald-600',

@@ -78,19 +78,12 @@ export function HomeDashboard({
     [yearRecords]
   );
 
-  const yearLabel = selectedYear === 'all' ? '전체 기간' : `${selectedYear}년`;
 
   return (
     <div className="space-y-10 animate-fade-in">
       {/* ── Hero ─────────────────────────────────────────── */}
-      <section className="pt-4 sm:pt-8 grid gap-6 lg:grid-cols-12 lg:items-end">
+      <section className="pt-6 sm:pt-8 grid gap-4 lg:grid-cols-12 lg:items-center">
         <div className="lg:col-span-7 space-y-4">
-          <p className="eyebrow text-ink-muted">{yearLabel} 성장 기록</p>
-          <h1 className="display text-[34px] sm:text-[48px] text-ink">
-            배우고, 실험하고,
-            <br />
-            기록하는 선생님.
-          </h1>
           <p className="text-base text-ink-body leading-relaxed">
             기록 <b className="font-semibold text-ink">{yearRecords.length}건</b> · 연수{' '}
             <b className="font-semibold text-ink">{totalHours}시간</b> · 첨부파일{' '}

@@ -25,10 +25,17 @@ import {
 import {
   DEFAULT_CATEGORIES,
   GRAD_CATEGORY,
-  INITIAL_SAMPLE_RECORDS,
+  SAMPLE_RECORD_IDS,
   emptyPayload,
 } from './data/sampleData';
+import { isFirebaseConfigured } from './firebaseConfig';
 import {
+  AuthUser,
+  clearLocalData,
+  linkDeviceToAccount,
+  signInWithGoogle,
+  signOutGoogle,
+  watchAuthState,
   deleteCategoryFromCloud,
   deleteLocalCategory,
   deleteLocalRecord,
@@ -87,6 +94,9 @@ export function App() {
   // Cloud & Realtime Sync state
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>(getCloudConfig());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(!isFirebaseConfigured());
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Modals
@@ -152,19 +162,71 @@ export function App() {
     }
     setCategories(localCats);
 
-    let localRecs = await getAllLocalRecords();
-    const seededFlag = localStorage.getItem('edufolio_seeded_v1');
-    if (localRecs.length === 0 && !seededFlag) {
-      for (const r of INITIAL_SAMPLE_RECORDS) await saveLocalRecord(r);
-      localStorage.setItem('edufolio_seeded_v1', 'true');
-      localRecs = await getAllLocalRecords();
+    // One-time cleanup: remove the demo/tester records that older versions seeded
+    if (!localStorage.getItem('edufolio_samples_cleared_v1')) {
+      for (const id of SAMPLE_RECORD_IDS) await deleteLocalRecord(id);
+      localStorage.setItem('edufolio_samples_cleared_v1', 'true');
     }
+    const localRecs = await getAllLocalRecords();
     setRecords(localRecs);
   }, []);
 
   useEffect(() => {
     loadFromStorage();
   }, [loadFromStorage]);
+
+  // Google account login → link this device to the account vault
+  useEffect(() => {
+    const unsub = watchAuthState(async (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (user) {
+        const flag = `edufolio_linked_${user.uid}`;
+        if (!localStorage.getItem(flag)) {
+          setSyncStatus('syncing');
+          setToast('계정의 기록을 불러오는 중...');
+          const res = await linkDeviceToAccount(SAMPLE_RECORD_IDS);
+          setToast(null);
+          if (res.ok) localStorage.setItem(flag, 'true');
+          else {
+            setSyncStatus('error');
+            setToast('클라우드 연결에 실패했어요. 잠시 후 다시 시도해 주세요.');
+            setTimeout(() => setToast(null), 4000);
+          }
+          await loadFromStorage();
+        }
+      }
+      setCloudConfig(getCloudConfig());
+    });
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [loadFromStorage]);
+
+  const handleSignIn = async () => {
+    try {
+      await signInWithGoogle();
+    } catch (err: any) {
+      setToast(`로그인 실패: ${err?.code || err?.message || '알 수 없는 오류'}`);
+      setTimeout(() => setToast(null), 5000);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (
+      !window.confirm(
+        '로그아웃하면 이 기기에 저장된 기록이 지워집니다.\n클라우드(계정)에는 그대로 남아 있어 다시 로그인하면 불러옵니다.'
+      )
+    )
+      return;
+    const uid = authUser?.uid;
+    setShowAccountMenu(false);
+    await signOutGoogle();
+    await clearLocalData();
+    if (uid) localStorage.removeItem(`edufolio_linked_${uid}`);
+    setCloudConfig(getCloudConfig());
+    await loadFromStorage();
+  };
 
   useEffect(() => {
     if (
@@ -538,19 +600,87 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
-            <button
-              type="button"
-              onClick={() => setShowCloudModal(true)}
-              className="hidden sm:inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-sm text-ink-muted hover:bg-cream-card hover:text-ink pressable"
-              title="클라우드 동기화 설정"
-            >
-              {syncStatus === 'syncing' ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            {isFirebaseConfigured() ? (
+              !authReady ? (
+                <span className="w-[96px]" />
+              ) : authUser ? (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowAccountMenu((v) => !v)}
+                    className="inline-flex items-center gap-2 h-10 pl-1.5 pr-3 rounded-xl hover:bg-cream-card pressable"
+                    title={authUser.email || ''}
+                  >
+                    {authUser.photoURL ? (
+                      <img
+                        src={authUser.photoURL}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-7 h-7 rounded-full"
+                      />
+                    ) : (
+                      <span className="w-7 h-7 rounded-full bg-brand-lavender flex items-center justify-center text-xs font-semibold">
+                        {(authUser.displayName || authUser.email || '?').slice(0, 1)}
+                      </span>
+                    )}
+                    {syncStatus === 'syncing' ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-ink-muted" />
+                    ) : (
+                      <span className={`w-2 h-2 rounded-full ${syncDot}`} />
+                    )}
+                  </button>
+                  {showAccountMenu && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowAccountMenu(false)} />
+                      <div className="absolute right-0 top-12 z-50 w-64 card shadow-lift p-2 animate-fade-in">
+                        <div className="px-3 py-2.5">
+                          <p className="text-sm font-semibold truncate">{authUser.displayName || '내 계정'}</p>
+                          <p className="text-xs text-ink-muted truncate">{authUser.email}</p>
+                          <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-ink-body">
+                            <span className={`w-2 h-2 rounded-full ${syncDot}`} />
+                            {syncStatus === 'cloud'
+                              ? '모든 기기와 동기화됨'
+                              : syncStatus === 'syncing'
+                              ? '동기화 중...'
+                              : syncStatus === 'error'
+                              ? '연결 확인 필요'
+                              : '연결 중...'}
+                          </p>
+                        </div>
+                        <div className="h-px bg-hairline-soft my-1" />
+                        <button
+                          type="button"
+                          onClick={handleSignOut}
+                          className="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-cream-soft"
+                        >
+                          로그아웃
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               ) : (
-                <span className={`w-2 h-2 rounded-full ${syncDot}`} />
-              )}
-              <span className="w-[84px] text-left whitespace-nowrap">{syncLabel}</span>
-            </button>
+                <button type="button" onClick={handleSignIn} className="btn-secondary h-10 px-3.5">
+                  <GoogleMark />
+                  <span className="hidden sm:inline">로그인하고 동기화</span>
+                  <span className="sm:hidden">로그인</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowCloudModal(true)}
+                className="hidden sm:inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-sm text-ink-muted hover:bg-cream-card hover:text-ink pressable"
+                title="클라우드 동기화 설정"
+              >
+                {syncStatus === 'syncing' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <span className={`w-2 h-2 rounded-full ${syncDot}`} />
+                )}
+                <span className="w-[84px] text-left whitespace-nowrap">{syncLabel}</span>
+              </button>
+            )}
             <button type="button" onClick={() => openNewRecord()} className="btn-primary h-10 px-4">
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">새 기록</span>
@@ -931,6 +1061,17 @@ export function App() {
 }
 
 /* ───────────────────────── Sub components ───────────────────────── */
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-4 h-4" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
+  );
+}
 
 function CategoryBand({
   category,

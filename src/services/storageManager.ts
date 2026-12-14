@@ -11,7 +11,17 @@ import {
   onSnapshot,
   Unsubscribe,
 } from 'firebase/firestore';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { AttachmentItem, CategoryItem, CloudConfig, EduRecord } from '../types/edufolio';
+import { FIREBASE_WEB_CONFIG, isFirebaseConfigured } from '../firebaseConfig';
 
 const DB_NAME = 'EduFolioIndexedDB_v1';
 const STORE_RECORDS = 'records';
@@ -83,7 +93,20 @@ function openDB(): Promise<IDBDatabase> {
 // ============================================================================
 // Firebase Cloud Config & Smart Parser
 // ============================================================================
+// The signed-in Google account's uid scopes the vault (edufolio_vaults/{uid}).
+let currentUid: string | null = null;
+
 export function getCloudConfig(): CloudConfig {
+  if (currentUid && isFirebaseConfigured()) {
+    return {
+      apiKey: FIREBASE_WEB_CONFIG.apiKey,
+      projectId: FIREBASE_WEB_CONFIG.projectId,
+      authDomain: FIREBASE_WEB_CONFIG.authDomain,
+      appId: FIREBASE_WEB_CONFIG.appId,
+      secretKey: currentUid,
+      enabled: true,
+    };
+  }
   const envApiKey = (import.meta as any).env?.VITE_FIREBASE_API_KEY || '';
   const envProjectId = (import.meta as any).env?.VITE_FIREBASE_PROJECT_ID || '';
   const envSecretKey = (import.meta as any).env?.VITE_FIREBASE_SECRET_KEY || '';
@@ -147,6 +170,32 @@ let firebaseAppInstance: FirebaseApp | null = null;
 let firestoreInstance: Firestore | null = null;
 let currentProjectKey = '';
 
+function ensureFirebaseApp(cfg: {
+  apiKey: string;
+  projectId: string;
+  authDomain?: string;
+  appId?: string;
+}): FirebaseApp | null {
+  const cacheKey = `${cfg.projectId.trim()}:::${cfg.apiKey.trim()}`;
+  if (firebaseAppInstance && currentProjectKey === cacheKey) return firebaseAppInstance;
+  try {
+    for (const app of getApps()) deleteApp(app).catch(() => {});
+    const projectId = cfg.projectId.trim();
+    firebaseAppInstance = initializeApp({
+      apiKey: cfg.apiKey.trim(),
+      projectId,
+      authDomain: cfg.authDomain?.trim() || `${projectId}.firebaseapp.com`,
+      appId: cfg.appId?.trim() || undefined,
+    });
+    firestoreInstance = getFirestore(firebaseAppInstance);
+    currentProjectKey = cacheKey;
+    return firebaseAppInstance;
+  } catch (err) {
+    console.error('Failed to initialize Firebase:', err);
+    return null;
+  }
+}
+
 export function getFirestoreClient(config?: CloudConfig): Firestore | null {
   const cfg = config || getCloudConfig();
   if (
@@ -157,32 +206,72 @@ export function getFirestoreClient(config?: CloudConfig): Firestore | null {
   ) {
     return null;
   }
+  return ensureFirebaseApp(cfg) ? firestoreInstance : null;
+}
 
-  const cacheKey = `${cfg.projectId.trim()}:::${cfg.apiKey.trim()}`;
-  if (firestoreInstance && currentProjectKey === cacheKey) {
-    return firestoreInstance;
-  }
+// ============================================================================
+// Google account sign-in (cross-device sync)
+// ============================================================================
+export type AuthUser = Pick<User, 'uid' | 'displayName' | 'email' | 'photoURL'>;
 
+function getAuthClient() {
+  if (!isFirebaseConfigured()) return null;
+  const app = ensureFirebaseApp(FIREBASE_WEB_CONFIG);
+  return app ? getAuth(app) : null;
+}
+
+/** Subscribes to login state. Returns an unsubscribe fn (or null when Firebase isn't configured). */
+export function watchAuthState(cb: (user: AuthUser | null) => void): (() => void) | null {
+  const auth = getAuthClient();
+  if (!auth) return null;
+  return onAuthStateChanged(auth, (user) => {
+    currentUid = user?.uid || null;
+    cb(
+      user
+        ? { uid: user.uid, displayName: user.displayName, email: user.email, photoURL: user.photoURL }
+        : null
+    );
+  });
+}
+
+export async function signInWithGoogle(): Promise<void> {
+  const auth = getAuthClient();
+  if (!auth) throw new Error('Firebase 설정이 아직 연결되지 않았습니다.');
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
   try {
-    const existingApps = getApps();
-    for (const app of existingApps) {
-      deleteApp(app).catch(() => {});
+    await signInWithPopup(auth, provider);
+  } catch (err: any) {
+    // Popups are often blocked on mobile / in-app browsers → fall back to a full redirect
+    if (
+      err?.code === 'auth/popup-blocked' ||
+      err?.code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, provider);
+      return;
     }
-
-    const projectId = cfg.projectId.trim();
-    firebaseAppInstance = initializeApp({
-      apiKey: cfg.apiKey.trim(),
-      projectId,
-      authDomain: cfg.authDomain?.trim() || `${projectId}.firebaseapp.com`,
-      appId: cfg.appId?.trim() || undefined,
-    });
-    firestoreInstance = getFirestore(firebaseAppInstance);
-    currentProjectKey = cacheKey;
-    return firestoreInstance;
-  } catch (err) {
-    console.error('Failed to initialize Firebase Firestore:', err);
-    return null;
+    if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') return;
+    throw err;
   }
+}
+
+export async function signOutGoogle(): Promise<void> {
+  const auth = getAuthClient();
+  if (auth) await signOut(auth);
+  currentUid = null;
+}
+
+/** Wipes records, categories and cached files stored in this browser only. */
+export async function clearLocalData(): Promise<void> {
+  const db = await openDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORE_RECORDS, STORE_CATEGORIES, STORE_BLOBS], 'readwrite');
+    tx.objectStore(STORE_RECORDS).clear();
+    tx.objectStore(STORE_CATEGORIES).clear();
+    tx.objectStore(STORE_BLOBS).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
 // Helper to get the secret-key-scoped subcollection reference
@@ -628,14 +717,21 @@ export function subscribeToFirestoreRealtime(
     getVaultCol(db, secret, SUBCOL_RECORDS),
     async (snapshot) => {
       const remoteRecords: EduRecord[] = [];
-      for (const docSnap of snapshot.docs) {
-        const rec = docSnap.data() as EduRecord;
+      let changed = false;
+      for (const change of snapshot.docChanges()) {
+        if (change.type === 'removed') {
+          await deleteLocalRecord(change.doc.id);
+          changed = true;
+          continue;
+        }
+        const rec = change.doc.data() as EduRecord;
         if (rec && rec.id) {
           remoteRecords.push(rec);
           await saveLocalRecord(rec);
+          changed = true;
         }
       }
-      if (remoteRecords.length > 0) {
+      if (changed) {
         callbacks.onRecordsUpdated(remoteRecords);
       }
       callbacks.onStatusChange('cloud');
@@ -650,14 +746,21 @@ export function subscribeToFirestoreRealtime(
     getVaultCol(db, secret, SUBCOL_CATEGORIES),
     async (snapshot) => {
       const remoteCats: CategoryItem[] = [];
-      for (const docSnap of snapshot.docs) {
-        const cat = docSnap.data() as CategoryItem;
+      let changed = false;
+      for (const change of snapshot.docChanges()) {
+        if (change.type === 'removed') {
+          await deleteLocalCategory(change.doc.id);
+          changed = true;
+          continue;
+        }
+        const cat = change.doc.data() as CategoryItem;
         if (cat && cat.id) {
           remoteCats.push(cat);
           await saveLocalCategory(cat);
+          changed = true;
         }
       }
-      if (remoteCats.length > 0) {
+      if (changed) {
         callbacks.onCategoriesUpdated(remoteCats);
       }
     },
@@ -755,5 +858,61 @@ export async function syncAllLocalToCloud(
         err?.message ||
         '동기화 실패: 비밀 동기화 키가 Firestore 보안 규칙(Rules)에 설정한 키와 일치하는지 확인해주세요.',
     };
+  }
+}
+
+// ============================================================================
+// First-time device link: merge this browser's data with the account's vault
+// ============================================================================
+export async function linkDeviceToAccount(
+  removeRecordIds: string[] = []
+): Promise<{ ok: boolean; error?: string }> {
+  const cfg = getCloudConfig();
+  const db = getFirestoreClient(cfg);
+  if (!db) return { ok: false, error: 'not-configured' };
+  const vault = cfg.secretKey.trim();
+  try {
+    // Purge known demo/sample records from the account vault
+    for (const id of removeRecordIds) {
+      await deleteDoc(getVaultDoc(db, vault, SUBCOL_RECORDS, id)).catch(() => {});
+    }
+
+    const [remoteRecSnap, remoteCatSnap] = await Promise.all([
+      getDocs(getVaultCol(db, vault, SUBCOL_RECORDS)),
+      getDocs(getVaultCol(db, vault, SUBCOL_CATEGORIES)),
+    ]);
+    const localRecords = await getAllLocalRecords();
+
+    if (localRecords.length > 0) {
+      // This device has its own records → upload them (and categories), then pull everything
+      const res = await syncAllLocalToCloud();
+      if (res.error) return { ok: false, error: res.error };
+      return { ok: true };
+    }
+
+    if (remoteCatSnap.empty) {
+      // Brand-new account: seed the vault with this device's categories
+      for (const cat of await getAllLocalCategories()) {
+        await setDoc(getVaultDoc(db, vault, SUBCOL_CATEGORIES, cat.id), sanitizeForFirestore(cat));
+      }
+    } else {
+      // Account already has data → this device adopts the account's categories
+      const remoteIds = new Set(remoteCatSnap.docs.map((d) => d.id));
+      for (const cat of await getAllLocalCategories()) {
+        if (!remoteIds.has(cat.id)) await deleteLocalCategory(cat.id);
+      }
+      for (const d of remoteCatSnap.docs) {
+        const cat = d.data() as CategoryItem;
+        if (cat?.id) await saveLocalCategory(cat);
+      }
+    }
+    for (const d of remoteRecSnap.docs) {
+      const rec = d.data() as EduRecord;
+      if (rec?.id) await saveLocalRecord(rec);
+    }
+    return { ok: true };
+  } catch (err: any) {
+    console.warn('linkDeviceToAccount failed', err);
+    return { ok: false, error: err?.code || err?.message || 'unknown' };
   }
 }

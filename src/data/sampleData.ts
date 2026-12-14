@@ -200,6 +200,10 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
   },
 ];
 
+/**
+ * Demo records that earlier versions seeded for testers. They are no longer seeded;
+ * their ids are kept so the app can remove them from existing browsers and vaults.
+ */
 export const INITIAL_SAMPLE_RECORDS: EduRecord[] = [
   {
     id: 'rec_lab_photosynthesis_2026',
@@ -642,3 +646,5 @@ export function formatBytes(bytes: number): string {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
+
+export const SAMPLE_RECORD_IDS: string[] = INITIAL_SAMPLE_RECORDS.map((r) => r.id);

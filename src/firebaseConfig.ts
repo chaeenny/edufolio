@@ -4,10 +4,10 @@
 const env = (import.meta as any).env || {};
 
 export const FIREBASE_WEB_CONFIG = {
-  apiKey: env.VITE_FIREBASE_API_KEY || '',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: env.VITE_FIREBASE_PROJECT_ID || '',
-  appId: env.VITE_FIREBASE_APP_ID || '',
+  apiKey: env.VITE_FIREBASE_API_KEY || 'AIzaSyBZzAuX-MFXA8ZQpGMlDY0mqyyBj30bFlw',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'edufolio-e8593.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'edufolio-e8593',
+  appId: env.VITE_FIREBASE_APP_ID || '1:289426412241:web:02819c74a3ef312fcd2bf0',
 };
 
 export function isFirebaseConfigured(): boolean {

@@ -15,6 +15,7 @@ import { AttachmentItem, CategoryItem, EduRecord } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
 import { resolveAttachmentUrl, uploadFileAttachment } from '../services/storageManager';
 import { MultiLinkList } from './MultiLinkManager';
+import { getTagOptions } from './SmartDropzone';
 
 interface RecordCardProps {
   record: EduRecord;
@@ -73,11 +74,7 @@ export function RecordCard({
     for (const file of files) {
       const att = await uploadFileAttachment(
         file,
-        templateType === 'lab'
-          ? '실험성공'
-          : templateType === 'training'
-          ? '이수증'
-          : '활동지'
+        getTagOptions(templateType)[0].value
       );
       uploaded.push(att);
     }

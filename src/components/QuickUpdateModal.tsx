@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { X, History, Sparkles, Plus } from 'lucide-react';
-import { AttachmentItem, EduRecord, ExternalLinkItem, VersionEntry } from '../types/edufolio';
+import { AttachmentItem, CategoryItem, EduRecord, ExternalLinkItem, VersionEntry } from '../types/edufolio';
 import { SmartDropzone } from './SmartDropzone';
 import { MultiLinkEditor } from './MultiLinkManager';
 
 interface QuickUpdateModalProps {
   record: EduRecord;
+  templateType?: CategoryItem['templateType'];
   onSaveRecord: (updated: EduRecord) => Promise<void>;
   onPreviewAttachment: (attachments: AttachmentItem[], index: number) => void;
   onClose: () => void;
@@ -13,6 +14,7 @@ interface QuickUpdateModalProps {
 
 export function QuickUpdateModal({
   record,
+  templateType = 'custom',
   onSaveRecord,
   onPreviewAttachment,
   onClose,
@@ -127,7 +129,7 @@ export function QuickUpdateModal({
               attachments={attachments}
               onChange={setAttachments}
               onPreview={(idx) => onPreviewAttachment(attachments, idx)}
-              showExperimentTags={record.categoryId === 'lab'}
+              templateType={templateType}
               compact
             />
           </div>

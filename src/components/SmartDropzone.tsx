@@ -15,7 +15,7 @@ import {
   Sparkles,
   FolderArchive,
 } from 'lucide-react';
-import { AttachmentItem } from '../types/edufolio';
+import { AttachmentItem, CategoryItem } from '../types/edufolio';
 import { resolveAttachmentUrl, uploadFileAttachment } from '../services/storageManager';
 import { formatBytes } from '../data/sampleData';
 
@@ -23,27 +23,46 @@ interface SmartDropzoneProps {
   attachments: AttachmentItem[];
   onChange: (next: AttachmentItem[]) => void;
   onPreview: (index: number) => void;
-  defaultTag?: AttachmentItem['tag'];
-  showExperimentTags?: boolean;
+  templateType?: CategoryItem['templateType'];
   compact?: boolean;
 }
 
-const TAG_OPTIONS: { value: NonNullable<AttachmentItem['tag']>; label: string; color: string }[] = [
-  { value: '일반', label: '일반 자료', color: 'bg-slate-100 text-slate-700 border-slate-200' },
-  { value: '실험성공', label: '✓ 실험 성공', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { value: '실험실패', label: '✕ 시행착오/실패', color: 'bg-rose-50 text-rose-700 border-rose-200' },
-  { value: '이수증', label: '이수증/확인서', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  { value: '활동지', label: '활동지/산출물', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-];
+type TagValue = NonNullable<AttachmentItem['tag']>;
+
+/** 카테고리별로 꼭 필요한 파일 종류만 제공 (첫 번째가 기본값) */
+export function getTagOptions(
+  templateType: CategoryItem['templateType'] = 'custom'
+): { value: TagValue; label: string }[] {
+  switch (templateType) {
+    case 'training':
+      return [
+        { value: '이수증', label: '이수증 · 확인서' },
+        { value: '활동지', label: '연수 자료' },
+      ];
+    case 'lab':
+      return [
+        { value: '실험성공', label: '성공 결과 사진' },
+        { value: '실험실패', label: '시행착오 사진' },
+        { value: '활동지', label: '활동지 · 수업 자료' },
+      ];
+    case 'plc':
+      return [{ value: '활동지', label: '모임 자료' }];
+    case 'grad':
+      return [{ value: '활동지', label: '강의 · 과제 자료' }];
+    default:
+      return [{ value: '활동지', label: '활동 자료' }];
+  }
+}
 
 export function SmartDropzone({
   attachments,
   onChange,
   onPreview,
-  defaultTag = '일반',
-  showExperimentTags = false,
+  templateType = 'custom',
   compact = false,
 }: SmartDropzoneProps) {
+  const TAG_OPTIONS = getTagOptions(templateType);
+  const defaultTag = TAG_OPTIONS[0].value;
   const [isDragging, setIsDragging] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState<
     { id: string; name: string; progress: number }[]
@@ -136,27 +155,27 @@ export function SmartDropzone({
     <div className="space-y-4">
       {/* Tag Pre-selector & Bulk Download */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-semibold text-slate-500 mr-1">
-            업로드 파일 분류 태그:
-          </span>
-          {TAG_OPTIONS.filter(
-            (t) => showExperimentTags || (t.value !== '실험성공' && t.value !== '실험실패')
-          ).map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setSelectedTag(opt.value)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
-                selectedTag === opt.value
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        {TAG_OPTIONS.length > 1 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-500 mr-1">올릴 파일 종류</span>
+            {TAG_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setSelectedTag(opt.value)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                  selectedTag === opt.value
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )}
 
         {attachments.length > 1 && (
           <button
@@ -337,8 +356,9 @@ export function SmartDropzone({
                       {formatBytes(att.size)}
                     </span>
                     <span className="text-slate-300">•</span>
+                    {TAG_OPTIONS.length > 1 ? (
                     <select
-                      value={att.tag || '일반'}
+                      value={TAG_OPTIONS.some((o) => o.value === att.tag) ? att.tag : defaultTag}
                       onChange={(e) =>
                         changeTag(att.id, e.target.value as AttachmentItem['tag'])
                       }
@@ -358,6 +378,9 @@ export function SmartDropzone({
                         </option>
                       ))}
                     </select>
+                    ) : (
+                      <span className="text-[11px] text-slate-500">{TAG_OPTIONS[0].label}</span>
+                    )}
                   </div>
                 </div>
 

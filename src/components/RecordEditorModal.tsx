@@ -3,14 +3,14 @@ import {
   X,
   Plus,
   Trash2,
-  CheckSquare,
-  Square,
   FlaskConical,
   GraduationCap,
   Users,
   Sparkles,
   Pin,
   BookOpen,
+  Paperclip,
+  Link2,
 } from 'lucide-react';
 import {
   AttachmentItem,
@@ -22,9 +22,13 @@ import {
   GRAD_RECORD_TYPES,
   GradRecordType,
   LabStage,
+  SelectedStandard,
+  TrialLog,
   TrainingDivision,
 } from '../types/edufolio';
-import { SmartDropzone } from './SmartDropzone';
+import { SmartDropzone, getTagOptions } from './SmartDropzone';
+import { StandardsPicker } from './StandardsPicker';
+import { ACHIEVEMENT_STANDARDS } from '../data/achievementStandards';
 import { MultiLinkEditor } from './MultiLinkManager';
 import {
   getSavedPlcGroups,
@@ -114,12 +118,14 @@ export function RecordEditorModal({
   const [hypothesis, setHypothesis] = useState(
     editingRecord?.payload?.hypothesis || ''
   );
-  const [materialsChecklist, setMaterialsChecklist] = useState<ChecklistItem[]>(
-    editingRecord?.payload?.materialsChecklist || [
-      { id: 'm1', text: '주요 시약 및 센서 장비 점검', checked: false },
-    ]
+  // 준비물 체크리스트는 편집 화면에서 제거됨 (기존 데이터는 그대로 보존)
+  const materialsChecklist: ChecklistItem[] = (editingRecord?.payload?.materialsChecklist || []).filter(
+    (m) => m.text !== '주요 시약 및 센서 장비 점검'
   );
-  const [newMaterialText, setNewMaterialText] = useState('');
+  const [achievementStandards, setAchievementStandards] = useState<SelectedStandard[]>(
+    editingRecord?.payload?.achievementStandards || []
+  );
+  const [trialLogs, setTrialLogs] = useState<TrialLog[]>(editingRecord?.payload?.trialLogs || []);
   const [procedure, setProcedure] = useState(
     editingRecord?.payload?.procedure || ''
   );
@@ -180,6 +186,8 @@ export function RecordEditorModal({
     editingRecord?.links || []
   );
   const [pasteToast, setPasteToast] = useState<string | null>(null);
+  const [showFiles, setShowFiles] = useState(false);
+  const [showLinks, setShowLinks] = useState(false);
 
   const selectedCategory =
     categories.find((c) => c.id === categoryId) || categories[0];
@@ -205,11 +213,12 @@ export function RecordEditorModal({
               );
         const att = await uploadFileAttachment(
           namedFile,
-          templateType === 'lab' ? '실험성공' : templateType === 'training' ? '이수증' : '일반'
+          getTagOptions(templateType)[0].value
         );
         uploaded.push(att);
       }
       setAttachments((prev) => [...prev, ...uploaded]);
+      setShowFiles(true);
       setPasteToast(`✓ 클립보드 파일 ${uploaded.length}개가 즉시 첨부되었습니다!`);
       setTimeout(() => setPasteToast(null), 3000);
     };
@@ -241,19 +250,6 @@ export function RecordEditorModal({
     if (groupName === target) {
       setGroupName(next[0] || '신과람 (신나는 과학을 만드는 사람들)');
     }
-  };
-
-  const handleAddChecklistItem = () => {
-    if (!newMaterialText.trim()) return;
-    setMaterialsChecklist([
-      ...materialsChecklist,
-      {
-        id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-        text: newMaterialText.trim(),
-        checked: false,
-      },
-    ]);
-    setNewMaterialText('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -292,9 +288,24 @@ export function RecordEditorModal({
         sharedContent,
         meetingMinutes,
         gradeSubject,
-        unitName,
         stage,
         hypothesis,
+        achievementStandards,
+        trialLogs: trialLogs.filter((t) => t.content.trim() || t.label.trim()),
+        unitName:
+          achievementStandards.length > 0
+            ? Array.from(
+                new Set(
+                  achievementStandards
+                    .map((st) =>
+                      (ACHIEVEMENT_STANDARDS[gradeSubject] || []).find((ar) =>
+                        ar.items.some((i) => i.code === st.code)
+                      )?.area
+                    )
+                    .filter(Boolean)
+                )
+              ).join(', ')
+            : unitName,
         materialsChecklist,
         procedure,
         observationsData,
@@ -735,56 +746,18 @@ export function RecordEditorModal({
                 />
               </div>
 
-              {/* 신과람 / 교학공에서도 해당되는 2022 개정 교과 및 단원 선택 지원 */}
-              <div className="bg-white p-4 rounded-xl border border-emerald-200/90 space-y-2.5">
-                <label className="block text-xs font-extrabold text-slate-800">
-                  관련 2022 개정 교육과정 교과 및 단원 (신과람·교학공 실험/연구 해당 교과 선택)
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {CURRICULUM_2022_SUBJECTS.map((subj) => {
-                    const active = gradeSubject === subj;
-                    return (
-                      <button
-                        key={subj}
-                        type="button"
-                        onClick={() => setGradeSubject(subj)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                          active
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-300'
-                        }`}
-                      >
-                        {subj}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
-                      해당 교과명 (직접 입력 가능)
-                    </label>
-                    <input
-                      type="text"
-                      value={gradeSubject}
-                      onChange={(e) => setGradeSubject(e.target.value)}
-                      placeholder="예: 화학, 통합과학1, 과학탐구실험1"
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-emerald-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
-                      해당 단원명 / 실험 주제
-                    </label>
-                    <input
-                      type="text"
-                      value={unitName}
-                      onChange={(e) => setUnitName(e.target.value)}
-                      placeholder="예: 산과 염기의 중화 적정 / 산화와 환원"
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
+              {/* 관련 교과 → 성취기준 (선택) */}
+              <div className="bg-white/70 p-4 rounded-xl border border-emerald-200/90">
+                <StandardsPicker
+                  subject={gradeSubject}
+                  onSubjectChange={(subj) => {
+                    setGradeSubject(subj);
+                    setAchievementStandards([]);
+                  }}
+                  selected={achievementStandards}
+                  onChange={setAchievementStandards}
+                  accent="emerald"
+                />
               </div>
 
               <div>
@@ -845,204 +818,145 @@ export function RecordEditorModal({
                 </div>
               </div>
 
-              {/* 2022 개정 교육과정 교과 빠른 선택 버튼 & 직접 입력 */}
-              <div className="bg-white p-4 rounded-xl border border-amber-200/80 space-y-2.5">
-                <label className="block text-xs font-extrabold text-slate-800">
-                  2022 개정 교육과정 교과 선택 (클릭 시 즉시 선택)
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {CURRICULUM_2022_SUBJECTS.map((subj) => {
-                    const active = gradeSubject === subj;
-                    return (
-                      <button
-                        key={subj}
-                        type="button"
-                        onClick={() => setGradeSubject(subj)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                          active
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50 hover:border-amber-300'
-                        }`}
-                      >
-                        {subj}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
-                      선택된 교과명 (직접 수정/입력 가능)
-                    </label>
-                    <input
-                      type="text"
-                      value={gradeSubject}
-                      onChange={(e) => setGradeSubject(e.target.value)}
-                      placeholder="예: 화학, 물질과 에너지, 화학 반응의 세계"
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-amber-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
-                      단원명 / 성취기준 주제
-                    </label>
-                    <input
-                      type="text"
-                      value={unitName}
-                      onChange={(e) => setUnitName(e.target.value)}
-                      placeholder="예: 산화와 환원 / 엔탈피와 화학 평형"
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
+              {/* 교과 → 성취기준 선택 (실험 목표 대신 성취기준이 기록됨) */}
+              <div className="bg-white/70 p-4 rounded-xl border border-amber-200/80">
+                <StandardsPicker
+                  subject={gradeSubject}
+                  onSubjectChange={(subj) => {
+                    setGradeSubject(subj);
+                    setAchievementStandards([]);
+                  }}
+                  selected={achievementStandards}
+                  onChange={setAchievementStandards}
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  실험 목표 및 가설 설정
-                </label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">실험 절차</label>
                 <textarea
-                  rows={2}
-                  value={hypothesis}
-                  onChange={(e) => setHypothesis(e.target.value)}
-                  placeholder="이 실험을 통해 검증하고자 하는 핵심 가설과 정량적 목표를 작성하세요"
+                  rows={4}
+                  value={procedure}
+                  onChange={(e) => setProcedure(e.target.value)}
+                  placeholder={'1. 시료 준비\n2. 변인 통제 조건\n3. 측정 및 기록 방법'}
                   className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
                 />
               </div>
 
-              {/* Materials Checklist */}
-              <div className="bg-white p-4 rounded-xl border border-amber-200/80 space-y-2.5">
-                <label className="block text-xs font-bold text-slate-800">
-                  준비물 · 시약 · 센서 교구 체크리스트
+              <div>
+                <label className="block text-xs font-bold text-emerald-800 mb-1">
+                  ✓ 성공한 실험 결과 · 데이터
                 </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newMaterialText}
-                    onChange={(e) => setNewMaterialText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddChecklistItem();
-                      }
-                    }}
-                    placeholder="준비물/시약 추가 (예: 0.1M 황산나트륨 수용액, MBL pH 센서)"
-                    className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm"
-                  />
+                <textarea
+                  rows={4}
+                  value={observationsData}
+                  onChange={(e) => setObservationsData(e.target.value)}
+                  placeholder="최종적으로 성공한 조건과 측정값, 관찰 결과를 기록하세요"
+                  className="w-full rounded-xl border border-emerald-200 bg-white p-3 text-sm"
+                />
+              </div>
+
+              {/* 시행착오: 성공 이전의 시도들을 차수별로 */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-rose-700">
+                    시행착오 기록 (성공 이전의 시도 · 데이터)
+                  </label>
                   <button
                     type="button"
-                    onClick={handleAddChecklistItem}
-                    className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shrink-0"
+                    onClick={() =>
+                      setTrialLogs([
+                        ...trialLogs,
+                        {
+                          id: `trial_${Date.now()}`,
+                          label: `${trialLogs.length + 1}차 시도`,
+                          date: new Date().toISOString().slice(0, 10),
+                          content: '',
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50"
                   >
-                    + 항목 추가
+                    <Plus className="w-3.5 h-3.5" /> 시도 추가
                   </button>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                  {materialsChecklist.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                    >
+                {trialLogs.length === 0 && (
+                  <p className="text-xs text-slate-500 px-1">
+                    성공하기 전의 예비실험 조건, 측정값, 실패 원인 등을 차수별로 남겨 두세요.
+                  </p>
+                )}
+                {trialLogs.map((t, idx) => (
+                  <div key={t.id} className="rounded-xl border border-rose-200 bg-white p-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={t.label}
+                        onChange={(e) =>
+                          setTrialLogs(trialLogs.map((x) => (x.id === t.id ? { ...x, label: e.target.value } : x)))
+                        }
+                        className="w-32 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold"
+                      />
+                      <input
+                        type="date"
+                        value={t.date}
+                        onChange={(e) =>
+                          setTrialLogs(trialLogs.map((x) => (x.id === t.id ? { ...x, date: e.target.value } : x)))
+                        }
+                        className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                      />
                       <button
                         type="button"
-                        onClick={() =>
-                          setMaterialsChecklist(
-                            materialsChecklist.map((m) =>
-                              m.id === item.id ? { ...m, checked: !m.checked } : m
-                            )
-                          )
-                        }
-                        className="flex items-center gap-2 text-left flex-1 font-medium text-slate-700"
-                      >
-                        {item.checked ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                        <span className={item.checked ? 'line-through text-slate-400' : ''}>
-                          {item.text}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMaterialsChecklist(
-                            materialsChecklist.filter((m) => m.id !== item.id)
-                          )
-                        }
-                        className="text-slate-400 hover:text-rose-600"
+                        onClick={() => setTrialLogs(trialLogs.filter((x) => x.id !== t.id))}
+                        className="ml-auto p-1 text-slate-400 hover:text-rose-600"
+                        aria-label={`${idx + 1}번째 시도 삭제`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  ))}
-                </div>
+                    <textarea
+                      rows={3}
+                      value={t.content}
+                      onChange={(e) =>
+                        setTrialLogs(trialLogs.map((x) => (x.id === t.id ? { ...x, content: e.target.value } : x)))
+                      }
+                      placeholder="이때의 조건, 측정 데이터, 결과와 실패 원인"
+                      className="w-full rounded-lg border border-slate-200 p-2.5 text-sm"
+                    />
+                  </div>
+                ))}
+                {trialAndErrorNotes && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      이전에 작성한 시행착오 메모
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={trialAndErrorNotes}
+                      onChange={(e) => setTrialAndErrorNotes(e.target.value)}
+                      className="w-full rounded-xl border border-rose-200 bg-white p-3 text-sm"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    실험 절차 (Step-by-Step)
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={procedure}
-                    onChange={(e) => setProcedure(e.target.value)}
-                    placeholder="1. 시료 준비&#10;2. 변인 통제 조건&#10;3. 측정 및 기록 방법"
-                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    관찰 결과 및 측정 데이터
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={observationsData}
-                    onChange={(e) => setObservationsData(e.target.value)}
-                    placeholder="차수별 예비실험 측정값, 센서 기울기, 색변화 시간 등 정량/정성 데이터를 기록하세요"
-                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-rose-700 mb-1">
-                    시행착오 및 실패 원인 분석
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={trialAndErrorNotes}
-                    onChange={(e) => setTrialAndErrorNotes(e.target.value)}
-                    placeholder="예비실험에서 겪은 실패 원인과 해결 과정을 기록하세요"
-                    className="w-full rounded-xl border border-rose-200 bg-white p-3 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-emerald-700 mb-1">
-                    수업 성공 노하우 (개선 Tip)
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">수업 적용 팁</label>
                   <textarea
                     rows={3}
                     value={improvementTips}
                     onChange={(e) => setImprovementTips(e.target.value)}
-                    placeholder="학생 실험 성공률을 높이는 결정적 꿀팁을 적어두세요"
-                    className="w-full rounded-xl border border-emerald-200 bg-white p-3 text-sm"
+                    placeholder="학생 실험 성공률을 높이는 노하우"
+                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-amber-800 mb-1">
-                    실험실 안전 주의사항
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">안전 주의사항</label>
                   <textarea
                     rows={3}
                     value={safetyNotes}
                     onChange={(e) => setSafetyNotes(e.target.value)}
-                    placeholder="시약 취급, 폐수 처리, 화상/유리기구 주의사항"
-                    className="w-full rounded-xl border border-amber-200 bg-white p-3 text-sm"
+                    placeholder="시약 취급, 폐수 처리, 화상·유리기구 주의"
+                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
                   />
                 </div>
               </div>
@@ -1240,32 +1154,49 @@ export function RecordEditorModal({
             </div>
           )}
 
-          {/* Drag & Drop File Uploader */}
-          <div className="space-y-2">
-            <label className="block text-xs font-bold text-slate-800">
-              첨부파일 드래그 앤 드롭 (실험 성공/실패 사진, 이수증, 활동지 PDF/HWPX, 영상 등)
-            </label>
-            <SmartDropzone
-              attachments={attachments}
-              onChange={setAttachments}
-              onPreview={(idx) => onPreviewAttachment(attachments, idx)}
-              defaultTag={
-                templateType === 'lab'
-                  ? '실험성공'
-                  : templateType === 'training'
-                  ? '이수증'
-                  : '활동지'
-              }
-              showExperimentTags={templateType === 'lab'}
-            />
-          </div>
+          {/* 파일 · 링크: 누르면 펼쳐짐 */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFiles((v) => !v)}
+                aria-expanded={showFiles}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold transition-colors ${
+                  showFiles ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Paperclip className="w-4 h-4" />
+                파일 첨부{attachments.length > 0 ? ` (${attachments.length})` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLinks((v) => !v)}
+                aria-expanded={showLinks}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold transition-colors ${
+                  showLinks ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Link2 className="w-4 h-4" />
+                링크 추가{links.length > 0 ? ` (${links.length})` : ''}
+              </button>
+            </div>
 
-          {/* Multi-Link Manager */}
-          <div className="space-y-2">
-            <label className="block text-xs font-bold text-slate-800">
-              멀티 링크 매니저 (구글 드라이브, 노션, 캔바, 유튜브 실험 영상, 패들렛 등)
-            </label>
-            <MultiLinkEditor links={links} onChange={setLinks} />
+            {showFiles && (
+              <div className="animate-fade-in">
+                <SmartDropzone
+                  attachments={attachments}
+                  onChange={setAttachments}
+                  onPreview={(idx) => onPreviewAttachment(attachments, idx)}
+                  templateType={templateType}
+                />
+              </div>
+            )}
+
+            {showLinks && (
+              <div className="animate-fade-in">
+                <MultiLinkEditor links={links} onChange={setLinks} />
+              </div>
+            )}
           </div>
 
           {/* Footer Submit */}

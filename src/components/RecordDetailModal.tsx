@@ -23,7 +23,7 @@ import {
   LabStage,
 } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
-import { SmartDropzone } from './SmartDropzone';
+import { SmartDropzone, getTagOptions } from './SmartDropzone';
 import { MultiLinkList } from './MultiLinkManager';
 import { resolveAttachmentUrl, uploadFileAttachment } from '../services/storageManager';
 
@@ -52,6 +52,7 @@ export function RecordDetailModal({
 }: RecordDetailModalProps) {
   const [isDraggingOverModal, setIsDraggingOverModal] = useState(false);
   const [dropUploading, setDropUploading] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
   const [compareThumbs, setCompareThumbs] = useState<Record<string, string>>({});
 
   const pal = COLOR_PALETTE[category?.color || 'indigo'];
@@ -104,11 +105,7 @@ export function RecordDetailModal({
             );
       const att = await uploadFileAttachment(
         named,
-        templateType === 'lab'
-          ? '실험성공'
-          : templateType === 'training'
-          ? '이수증'
-          : '활동지'
+        getTagOptions(templateType)[0].value
       );
       newAtts.push(att);
     }
@@ -297,8 +294,8 @@ export function RecordDetailModal({
               <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-bold text-amber-900">
-                    대상 학년/단원: {record.payload.gradeSubject || '미지정'} •{' '}
-                    {record.payload.unitName || '단원 미지정'}
+                    {record.payload.gradeSubject || '교과 미지정'}
+                    {record.payload.unitName ? ` • ${record.payload.unitName}` : ''}
                   </div>
                   <div className="text-[11px] text-amber-700 mt-0.5">
                     아래 단계를 클릭하면 개발 진행 상태가 즉시 변경됩니다.
@@ -333,7 +330,7 @@ export function RecordDetailModal({
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        실험 성공 / 최적 조건 사진 ({successPhotos.length})
+                        성공 결과 사진 ({successPhotos.length})
                       </h4>
                     </div>
                     {successPhotos.length > 0 ? (
@@ -374,7 +371,7 @@ export function RecordDetailModal({
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-extrabold text-rose-900 flex items-center gap-1.5">
                         <AlertTriangle className="w-4 h-4 text-rose-600" />
-                        예비실험 시행착오 / 실패 비교 ({failPhotos.length})
+                        시행착오 사진 ({failPhotos.length})
                       </h4>
                     </div>
                     {failPhotos.length > 0 ? (
@@ -412,98 +409,100 @@ export function RecordDetailModal({
                 </div>
               )}
 
-              {/* Hypothesis & Materials Checklist */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* 성취기준 (구버전 기록은 실험 목표·가설 표시) */}
+              {(record.payload.achievementStandards?.length || 0) > 0 ? (
                 <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2">
-                  <h4 className="text-xs font-extrabold text-slate-800">
-                    🎯 실험 목표 및 가설
-                  </h4>
-                  <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
-                    {record.payload.hypothesis || '등록된 가설이 없습니다.'}
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2">
-                  <h4 className="text-xs font-extrabold text-slate-800">
-                    🧪 준비물 · 시약 · 교구 체크리스트
-                  </h4>
-                  <div className="space-y-1.5">
-                    {(record.payload.materialsChecklist || []).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => toggleChecklist(item.id)}
-                        className="w-full flex items-center gap-2 text-left text-xs sm:text-sm py-1 px-2 rounded-lg hover:bg-white transition"
-                      >
-                        {item.checked ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                        <span
-                          className={
-                            item.checked
-                              ? 'line-through text-slate-400'
-                              : 'text-slate-800 font-medium'
-                          }
-                        >
-                          {item.text}
-                        </span>
-                      </button>
+                  <h4 className="text-xs font-extrabold text-slate-800">🎯 성취기준</h4>
+                  <ul className="space-y-1.5">
+                    {record.payload.achievementStandards!.map((st) => (
+                      <li key={st.code} className="text-sm text-slate-700 leading-relaxed">
+                        <span className="font-semibold text-slate-900">{st.code}</span> {st.content}
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
-              </div>
-
-              {/* Procedure & Observations */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
-                  <h4 className="text-xs font-extrabold text-slate-800">
-                    📋 실험 절차
-                  </h4>
+              ) : record.payload.hypothesis ? (
+                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2">
+                  <h4 className="text-xs font-extrabold text-slate-800">🎯 실험 목표</h4>
                   <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
-                    {record.payload.procedure || '-'}
+                    {record.payload.hypothesis}
                   </p>
                 </div>
+              ) : null}
+
+              {record.payload.procedure && (
                 <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
-                  <h4 className="text-xs font-extrabold text-slate-800">
-                    📊 관찰 결과 및 측정 데이터
-                  </h4>
+                  <h4 className="text-xs font-extrabold text-slate-800">📋 실험 절차</h4>
                   <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                    {record.payload.procedure}
+                  </p>
+                </div>
+              )}
+
+              {/* 성공 결과 vs 시행착오 */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                  <h4 className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" /> 성공한 실험 결과 · 데이터
+                  </h4>
+                  <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
                     {record.payload.observationsData || '-'}
                   </p>
                 </div>
-              </div>
 
-              {/* Trial & Error / Tips / Safety */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/40 space-y-1.5">
+                <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/40 space-y-2">
                   <h4 className="text-xs font-extrabold text-rose-800 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600" /> 시행착오 노트
+                    <AlertTriangle className="w-4 h-4 text-rose-600" /> 시행착오 기록
                   </h4>
-                  <p className="text-xs sm:text-sm text-rose-950 whitespace-pre-line leading-relaxed">
-                    {record.payload.trialAndErrorNotes || '-'}
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 space-y-1.5">
-                  <h4 className="text-xs font-extrabold text-emerald-800 flex items-center gap-1.5">
-                    <Lightbulb className="w-4 h-4 text-emerald-600" /> 개선 노하우 (Tip)
-                  </h4>
-                  <p className="text-xs sm:text-sm text-emerald-950 whitespace-pre-line leading-relaxed">
-                    {record.payload.improvementTips || '-'}
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 space-y-1.5">
-                  <h4 className="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-amber-600" /> 안전 주의사항
-                  </h4>
-                  <p className="text-xs sm:text-sm text-amber-950 whitespace-pre-line leading-relaxed">
-                    {record.payload.safetyNotes || '-'}
-                  </p>
+                  {(record.payload.trialLogs || []).length === 0 && !record.payload.trialAndErrorNotes ? (
+                    <p className="text-sm text-slate-500">-</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {(record.payload.trialLogs || []).map((t) => (
+                        <div key={t.id} className="rounded-xl bg-white border border-rose-100 px-3 py-2">
+                          <p className="text-xs font-semibold text-rose-900">
+                            {t.label}
+                            <span className="ml-1.5 font-normal text-slate-400">{t.date}</span>
+                          </p>
+                          <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed mt-0.5">
+                            {t.content || '-'}
+                          </p>
+                        </div>
+                      ))}
+                      {record.payload.trialAndErrorNotes && (
+                        <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                          {record.payload.trialAndErrorNotes}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {(record.payload.improvementTips || record.payload.safetyNotes) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {record.payload.improvementTips && (
+                    <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-1.5">
+                      <h4 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <Lightbulb className="w-4 h-4 text-amber-500" /> 수업 적용 팁
+                      </h4>
+                      <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                        {record.payload.improvementTips}
+                      </p>
+                    </div>
+                  )}
+                  {record.payload.safetyNotes && (
+                    <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-1.5">
+                      <h4 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-amber-600" /> 안전 주의사항
+                      </h4>
+                      <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                        {record.payload.safetyNotes}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -578,6 +577,18 @@ export function RecordDetailModal({
                     {record.payload.participants || '-'}
                   </p>
                 </div>
+                {(record.payload.achievementStandards?.length || 0) > 0 && (
+                  <div className="sm:col-span-2">
+                    <span className="text-xs text-slate-500 font-semibold">성취기준</span>
+                    <ul className="mt-0.5 space-y-1">
+                      {record.payload.achievementStandards!.map((st) => (
+                        <li key={st.code} className="text-sm text-slate-800 leading-relaxed">
+                          <span className="font-semibold">{st.code}</span> {st.content}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {(record.payload.gradeSubject || record.payload.unitName) && (
                   <div className="sm:col-span-2">
                     <span className="text-xs text-slate-500 font-semibold">
@@ -721,10 +732,18 @@ export function RecordDetailModal({
           )}
 
           {/* Interactive Dropzone & Gallery inside Detail Modal */}
-          <div className="space-y-2 pt-2 border-t border-slate-200">
-            <h4 className="text-xs font-extrabold text-slate-800">
-              📎 첨부파일 아카이브 & 즉시 드래그앤드롭 추가 ({record.attachments.length}개)
-            </h4>
+          <div className="space-y-3 pt-3 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => setShowFiles((v) => !v)}
+              aria-expanded={showFiles}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold transition-colors ${
+                showFiles ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              📎 첨부파일 {record.attachments.length}개 {showFiles ? '접기' : '보기 · 추가'}
+            </button>
+            {showFiles && (
             <SmartDropzone
               attachments={record.attachments}
               onChange={async (nextAtts) => {
@@ -735,9 +754,10 @@ export function RecordDetailModal({
                 });
               }}
               onPreview={(idx) => onPreviewAttachment(record.attachments, idx)}
-              showExperimentTags={templateType === 'lab'}
+              templateType={templateType}
               compact
             />
+            )}
           </div>
 
           {/* Version History Timeline (v1.0 -> v1.1 -> v2.0) */}

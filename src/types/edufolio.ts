@@ -34,9 +34,10 @@ export const CURRICULUM_2022_SUBJECTS = [
   '화학',
   '물질과 에너지',
   '화학 반응의 세계',
-  '생활과 과학',
   '융합과학 탐구',
   '과학과제 연구',
+  '화학 실험',
+  '고급 화학',
 ] as const;
 
 export interface AttachmentItem {
@@ -70,6 +71,18 @@ export interface VersionEntry {
   links: ExternalLinkItem[];
 }
 
+export interface SelectedStandard {
+  code: string; // 예: [12화학01-01]
+  content: string; // 성취기준 원문
+}
+
+export interface TrialLog {
+  id: string;
+  label: string; // 예: 1차 예비실험
+  date: string;
+  content: string; // 그때의 조건·데이터·결과
+}
+
 export interface ChecklistItem {
   id: string;
   text: string;
@@ -101,11 +114,13 @@ export interface LabPayload {
   gradeSubject: string; // 2022 개정 교육과정 교과명
   unitName: string; // 단원명
   stage: LabStage; // 개발 단계: 아이디어 -> 예비실험 -> 수정보완 -> 완성/수업적용
-  hypothesis: string; // 실험 목표/가설
+  hypothesis: string; // (구버전) 실험 목표/가설
+  achievementStandards?: SelectedStandard[]; // 선택한 2022 개정 성취기준
+  trialLogs?: TrialLog[]; // 성공 이전의 시도 기록
   materialsChecklist: ChecklistItem[]; // 준비물·시약·교구 체크리스트
   procedure: string; // 실험 절차
-  observationsData: string; // 관찰 결과/데이터
-  trialAndErrorNotes: string; // 시행착오 노트 (성공 vs 실패 원인 분석)
+  observationsData: string; // 성공한 실험 결과·데이터
+  trialAndErrorNotes: string; // (구버전) 시행착오 노트
   improvementTips: string; // 개선 노하우 (Tip)
   safetyNotes: string; // 안전 주의사항
 }

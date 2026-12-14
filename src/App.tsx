@@ -387,7 +387,7 @@ export function App() {
                 `클립보드캡처_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.png`,
                 { type: f.type || 'image/png' }
               );
-        uploaded.push(await uploadFileAttachment(named, '일반'));
+        uploaded.push(await uploadFileAttachment(named, '활동지'));
       }
       setToast(null);
       createRecordFromFiles(
@@ -406,7 +406,7 @@ export function App() {
     if (files.length === 0) return;
     setToast(`파일 ${files.length}개 처리 중...`);
     const uploaded: AttachmentItem[] = [];
-    for (const f of files) uploaded.push(await uploadFileAttachment(f, '일반'));
+    for (const f of files) uploaded.push(await uploadFileAttachment(f, '활동지'));
     setToast(null);
     createRecordFromFiles(
       uploaded,
@@ -1043,6 +1043,7 @@ export function App() {
       {quickUpdateRecord && (
         <QuickUpdateModal
           record={quickUpdateRecord}
+          templateType={categoryMap.get(quickUpdateRecord.categoryId)?.templateType}
           onSaveRecord={handleSaveRecord}
           onPreviewAttachment={(attachments, index) => setViewerState({ attachments, index })}
           onClose={() => setQuickUpdateRecord(null)}

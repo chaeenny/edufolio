@@ -430,6 +430,33 @@ export function RecordDetailModal({
                 </div>
               ) : null}
 
+              {(record.payload.materialsChecklist || []).some((m) => m.text !== '주요 시약 및 센서 장비 점검') && (
+                <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                  <h4 className="text-xs font-extrabold text-slate-800">🧪 준비물 체크리스트</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                    {(record.payload.materialsChecklist || [])
+                      .filter((m) => m.text !== '주요 시약 및 센서 장비 점검')
+                      .map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleChecklist(item.id)}
+                          className="flex items-center gap-2 text-left text-sm py-1 px-2 rounded-lg hover:bg-slate-50"
+                        >
+                          {item.checked ? (
+                            <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                          <span className={item.checked ? 'line-through text-slate-400' : 'text-slate-800'}>
+                            {item.text}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               {record.payload.procedure && (
                 <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
                   <h4 className="text-xs font-extrabold text-slate-800">📋 실험 절차</h4>

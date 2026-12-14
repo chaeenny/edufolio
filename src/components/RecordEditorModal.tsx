@@ -9,6 +9,8 @@ import {
   Sparkles,
   Pin,
   BookOpen,
+  CheckSquare,
+  Square,
   Paperclip,
   Link2,
 } from 'lucide-react';
@@ -118,10 +120,23 @@ export function RecordEditorModal({
   const [hypothesis, setHypothesis] = useState(
     editingRecord?.payload?.hypothesis || ''
   );
-  // 준비물 체크리스트는 편집 화면에서 제거됨 (기존 데이터는 그대로 보존)
-  const materialsChecklist: ChecklistItem[] = (editingRecord?.payload?.materialsChecklist || []).filter(
-    (m) => m.text !== '주요 시약 및 센서 장비 점검'
+  // 준비물 체크리스트 (예전 기본 예시 항목은 제외하고 불러옴)
+  const [materialsChecklist, setMaterialsChecklist] = useState<ChecklistItem[]>(
+    (editingRecord?.payload?.materialsChecklist || []).filter(
+      (m) => m.text !== '주요 시약 및 센서 장비 점검'
+    )
   );
+  const [newMaterialText, setNewMaterialText] = useState('');
+
+  const handleAddChecklistItem = () => {
+    const text = newMaterialText.trim();
+    if (!text) return;
+    setMaterialsChecklist((prev) => [
+      ...prev,
+      { id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, text, checked: false },
+    ]);
+    setNewMaterialText('');
+  };
   const [achievementStandards, setAchievementStandards] = useState<SelectedStandard[]>(
     editingRecord?.payload?.achievementStandards || []
   );
@@ -829,6 +844,70 @@ export function RecordEditorModal({
                   selected={achievementStandards}
                   onChange={setAchievementStandards}
                 />
+              </div>
+
+              {/* 준비물 체크리스트 */}
+              <div className="bg-white/70 p-4 rounded-xl border border-amber-200/80 space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">준비물 · 시약 체크리스트</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newMaterialText}
+                    onChange={(e) => setNewMaterialText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddChecklistItem();
+                      }
+                    }}
+                    placeholder="준비물 입력 후 Enter (예: 0.1M 황산 구리 수용액, 아연판)"
+                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddChecklistItem}
+                    className="inline-flex items-center gap-1 px-3.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> 추가
+                  </button>
+                </div>
+                {materialsChecklist.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {materialsChecklist.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMaterialsChecklist((prev) =>
+                              prev.map((m) => (m.id === item.id ? { ...m, checked: !m.checked } : m))
+                            )
+                          }
+                          className="flex items-center gap-2 flex-1 text-left"
+                        >
+                          {item.checked ? (
+                            <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                          <span className={item.checked ? 'line-through text-slate-400' : 'text-slate-800'}>
+                            {item.text}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMaterialsChecklist((prev) => prev.filter((m) => m.id !== item.id))}
+                          className="p-0.5 text-slate-400 hover:text-rose-600"
+                          aria-label={`${item.text} 삭제`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>

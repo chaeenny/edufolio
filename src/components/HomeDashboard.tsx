@@ -15,6 +15,79 @@ export function divisionOf(r: EduRecord): TrainingDivision {
   return r.payload?.trainingDivision === '자율연수' ? '자율연수' : '직무연수';
 }
 
+/** 최신순: 활동 날짜 내림차순, 같은 날이면 나중에 만든 기록 먼저 */
+export function byLatest(a: EduRecord, b: EduRecord): number {
+  return (
+    (b.date || '').localeCompare(a.date || '') ||
+    (b.createdAt || '').localeCompare(a.createdAt || '')
+  );
+}
+
+export const NO_GROUP = '모임 미지정';
+
+/** 연구회 이름 (괄호 속 풀이는 생략): "신과람 (신나는 과학을…)" → "신과람" */
+export function plcGroupOf(r: EduRecord): string {
+  return (r.payload?.groupName || '').trim() || NO_GROUP;
+}
+
+export function shortGroupName(name: string): string {
+  return name.replace(/\s*\(.*\)\s*$/, '') || name;
+}
+
+/** 기록이 있는 연구회 목록 — 가장 최근 활동이 있는 모임 먼저 */
+export function plcGroupsOf(records: EduRecord[]): { name: string; list: EduRecord[] }[] {
+  const map = new Map<string, EduRecord[]>();
+  for (const r of [...records].sort(byLatest)) {
+    const g = plcGroupOf(r);
+    if (!map.has(g)) map.set(g, []);
+    map.get(g)!.push(r);
+  }
+  return Array.from(map, ([name, list]) => ({ name, list })).sort(
+    (a, b) => Number(a.name === NO_GROUP) - Number(b.name === NO_GROUP) || byLatest(a.list[0], b.list[0])
+  );
+}
+
+export function PlcGroupTabs({
+  records,
+  value,
+  onChange,
+}: {
+  records: EduRecord[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const tabs = [{ name: 'all', list: records }, ...plcGroupsOf(records)];
+  return (
+    <div className="flex flex-wrap gap-2 sm:gap-3">
+      {tabs.map((t) => {
+        const active = value === t.name;
+        return (
+          <button
+            key={t.name}
+            type="button"
+            onClick={() => onChange(t.name)}
+            aria-pressed={active}
+            title={t.name === 'all' ? undefined : t.name}
+            className={`min-w-[120px] rounded-card border px-4 py-3 text-left pressable ${
+              active
+                ? 'border-ink bg-ink text-white'
+                : 'border-hairline bg-white text-ink hover:bg-cream-soft'
+            }`}
+          >
+            <span className="block text-xs sm:text-sm font-medium">
+              {t.name === 'all' ? '전체 모임' : shortGroupName(t.name)}
+            </span>
+            <span className="mt-1 flex items-baseline gap-1">
+              <span className="display text-[24px] tabular-nums">{t.list.length}</span>
+              <span className={`text-xs ${active ? 'text-white/60' : 'text-ink-muted'}`}>회</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function sumHours(list: EduRecord[]) {
   return list.reduce((acc, r) => acc + (Number(r.payload?.hours) || 0), 0);
 }
@@ -59,11 +132,7 @@ export function HomeDashboard({
   const recent = useMemo(
     () =>
       [...yearRecords]
-        .sort(
-          (a, b) =>
-            Number(b.pinned) - Number(a.pinned) ||
-            (b.updatedAt || b.date).localeCompare(a.updatedAt || a.date)
-        )
+        .sort(byLatest)
         .slice(0, 6),
     [yearRecords]
   );

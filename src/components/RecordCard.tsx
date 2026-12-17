@@ -15,6 +15,7 @@ import { AttachmentItem, CategoryItem, EduRecord } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
 import { resolveAttachmentUrl, uploadFileAttachment } from '../services/storageManager';
 import { MultiLinkList } from './MultiLinkManager';
+import { shortGroupName } from './HomeDashboard';
 import { getTagOptions } from './SmartDropzone';
 
 interface RecordCardProps {
@@ -208,8 +209,11 @@ export function RecordCard({
               )}
 
               {templateType === 'plc' && record.payload.groupName && (
-                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[11px] truncate max-w-[140px]">
-                  {record.payload.groupName}
+                <span
+                  title={record.payload.groupName}
+                  className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[11px] truncate max-w-[140px]"
+                >
+                  {shortGroupName(record.payload.groupName)}
                 </span>
               )}
 

@@ -329,10 +329,12 @@ export async function getAllLocalRecords(): Promise<EduRecord[]> {
     const req = store.getAll();
     req.onsuccess = () => {
       const items = (req.result || []) as EduRecord[];
-      items.sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return b.date.localeCompare(a.date);
-      });
+      // 최신순 (활동 날짜 → 생성 시각)
+      items.sort(
+        (a, b) =>
+          (b.date || '').localeCompare(a.date || '') ||
+          (b.createdAt || '').localeCompare(a.createdAt || '')
+      );
       resolve(items);
     };
     req.onerror = () => reject(req.error);

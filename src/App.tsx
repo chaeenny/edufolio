@@ -72,8 +72,13 @@ import { ExportBackupBar } from './components/ExportBackupBar';
 import {
   DIVISION_COLORS,
   HomeDashboard,
+  PlcGroupTabs,
   TrainingDivisionTabs,
+  byLatest,
   divisionOf,
+  plcGroupOf,
+  plcGroupsOf,
+  shortGroupName,
   sumHours,
 } from './components/HomeDashboard';
 
@@ -104,6 +109,7 @@ export function App() {
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [selectedTrainingDiv, setSelectedTrainingDiv] = useState<'all' | TrainingDivision>('all');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
+  const [selectedPlcGroup, setSelectedPlcGroup] = useState<string>('all');
   const [selectedSemester, setSelectedSemester] = useState<string>('all');
   const [selectedGradType, setSelectedGradType] = useState<string>('all');
 
@@ -358,6 +364,7 @@ export function App() {
   const resetSubFilters = () => {
     setSelectedTrainingDiv('all');
     setSelectedSubjectFilter('all');
+    setSelectedPlcGroup('all');
     setSelectedSemester('all');
     setSelectedGradType('all');
     setSelectedMonth(null);
@@ -496,6 +503,9 @@ export function App() {
 
   const filteredRecords = useMemo(() => {
     return scopedRecords.filter((rec) => {
+      if (currentTemplate === 'plc' && selectedPlcGroup !== 'all') {
+        if (plcGroupOf(rec) !== selectedPlcGroup) return false;
+      }
       if (currentTemplate === 'training' && selectedTrainingDiv !== 'all') {
         if (divisionOf(rec) !== selectedTrainingDiv) return false;
       }
@@ -508,10 +518,11 @@ export function App() {
           return false;
       }
       return true;
-    });
+    }).sort(byLatest);
   }, [
     scopedRecords,
     currentTemplate,
+    selectedPlcGroup,
     selectedTrainingDiv,
     selectedSubjectFilter,
     selectedSemester,
@@ -832,6 +843,14 @@ export function App() {
               />
             )}
 
+            {currentTemplate === 'plc' && (
+              <PlcGroupTabs
+                records={scopedRecords}
+                value={selectedPlcGroup}
+                onChange={setSelectedPlcGroup}
+              />
+            )}
+
             {currentTemplate === 'grad' && (
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex flex-wrap gap-1 rounded-full bg-cream-card p-1">
@@ -945,6 +964,49 @@ export function App() {
                 onNew={() => openNewRecord(currentCategory?.id)}
                 onUpload={() => quickFileInputRef.current?.click()}
               />
+            ) : currentTemplate === 'plc' && selectedPlcGroup === 'all' ? (
+              <div className="space-y-10">
+                {plcGroupsOf(filteredRecords).map((g) => (
+                  <section key={g.name} className="space-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlcGroup(g.name)}
+                      className="flex items-baseline gap-2 group"
+                      title={`${g.name}만 보기`}
+                    >
+                      <h3 className="text-lg font-semibold group-hover:underline">
+                        {shortGroupName(g.name)}
+                      </h3>
+                      <span className="text-sm text-ink-muted tabular-nums">{g.list.length}회</span>
+                    </button>
+                    {effectiveView === 'table' ? (
+                      <RecordTable
+                        records={g.list}
+                        categoryMap={categoryMap}
+                        showTrainingTotals={false}
+                        onOpen={setActiveDetailRecordId}
+                        onQuickUpdate={setQuickUpdateRecord}
+                      />
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {g.list.map((rec) => (
+                          <RecordCard
+                            key={rec.id}
+                            record={rec}
+                            category={categoryMap.get(rec.categoryId) || DEFAULT_CATEGORIES[0]}
+                            onSelect={() => setActiveDetailRecordId(rec.id)}
+                            onQuickUpdate={() => setQuickUpdateRecord(rec)}
+                            onUpdateRecord={handleSaveRecord}
+                            onPreviewAttachment={(attachments, index) =>
+                              setViewerState({ attachments, index })
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ))}
+              </div>
             ) : effectiveView === 'gallery' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredRecords.map((rec) => (

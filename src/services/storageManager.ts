@@ -916,3 +916,107 @@ export async function linkDeviceToAccount(
     return { ok: false, error: err?.code || err?.message || 'unknown' };
   }
 }
+
+// ============================================================================
+// One-time content imports (e.g. records migrated from Notion)
+// ============================================================================
+export const SUBCOL_META = 'meta';
+const META_IMPORTS_DOC = 'imports';
+
+export interface ImportBundle {
+  key: string;
+  records: EduRecord[];
+  categories: CategoryItem[];
+  plcGroups: string[];
+}
+
+const importFlagKey = (key: string) => `edufolio_import_${key}`;
+
+function cloudTarget(): { db: Firestore; vault: string } | null {
+  const cfg = getCloudConfig();
+  if (!cfg.enabled || !cfg.secretKey.trim()) return null;
+  const db = getFirestoreClient(cfg);
+  return db ? { db, vault: cfg.secretKey.trim() } : null;
+}
+
+async function vaultHasImport(t: { db: Firestore; vault: string }, key: string): Promise<boolean> {
+  const snap = await getDoc(getVaultDoc(t.db, t.vault, SUBCOL_META, META_IMPORTS_DOC));
+  return Boolean(snap.exists() && snap.data()?.[key]);
+}
+
+async function markVaultImported(t: { db: Firestore; vault: string }, key: string): Promise<void> {
+  await setDoc(
+    getVaultDoc(t.db, t.vault, SUBCOL_META, META_IMPORTS_DOC),
+    { [key]: new Date().toISOString() },
+    { merge: true }
+  );
+}
+
+/**
+ * Call right before linkDeviceToAccount. If this browser imported the bundle while signed out
+ * but the account already received it on another device, drop the untouched local copies so
+ * records the user deleted elsewhere aren't uploaded again.
+ */
+export async function reconcileImportBeforeLink(bundle: ImportBundle): Promise<void> {
+  if (localStorage.getItem(importFlagKey(bundle.key)) !== 'local') return;
+  const t = cloudTarget();
+  if (!t) return;
+  try {
+    if (!(await vaultHasImport(t, bundle.key))) return;
+    const local = new Map((await getAllLocalRecords()).map((r) => [r.id, r]));
+    for (const rec of bundle.records) {
+      const mine = local.get(rec.id);
+      if (mine && mine.updatedAt === rec.updatedAt) await deleteLocalRecord(rec.id);
+    }
+    localStorage.setItem(importFlagKey(bundle.key), 'cloud');
+  } catch (err) {
+    console.warn('reconcileImportBeforeLink failed', err);
+  }
+}
+
+/**
+ * Adds the bundle's records/categories once per account (or once per browser when signed out).
+ * Records that already exist (same id) are never overwritten. Returns how many records were added.
+ */
+export async function applyImportBundle(bundle: ImportBundle): Promise<number> {
+  const flagKey = importFlagKey(bundle.key);
+  const flag = localStorage.getItem(flagKey);
+  const t = cloudTarget();
+  if (flag === 'cloud' || (flag === 'local' && !t)) return 0;
+
+  if (flag === 'local' && t) {
+    // Imported while signed out; the records were uploaded when the device was linked.
+    await markVaultImported(t, bundle.key);
+    localStorage.setItem(flagKey, 'cloud');
+    return 0;
+  }
+
+  if (t && (await vaultHasImport(t, bundle.key))) {
+    localStorage.setItem(flagKey, 'cloud');
+    return 0;
+  }
+
+  const localCats = await getAllLocalCategories();
+  for (const cat of bundle.categories) {
+    if (localCats.some((c) => c.id === cat.id)) continue;
+    await saveLocalCategory(cat);
+    if (t) await syncCategoryToCloud(cat);
+  }
+
+  const groups = getSavedPlcGroups();
+  const merged = [...groups, ...bundle.plcGroups.filter((g) => !groups.includes(g))];
+  if (merged.length !== groups.length) savePlcGroups(merged);
+
+  const existing = new Set((await getAllLocalRecords()).map((r) => r.id));
+  let added = 0;
+  for (const rec of bundle.records) {
+    if (existing.has(rec.id)) continue;
+    await saveLocalRecord(rec);
+    if (t) await syncRecordToCloud(rec);
+    added++;
+  }
+
+  if (t) await markVaultImported(t, bundle.key);
+  localStorage.setItem(flagKey, t ? 'cloud' : 'local');
+  return added;
+}

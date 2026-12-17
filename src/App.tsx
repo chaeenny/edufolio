@@ -28,9 +28,18 @@ import {
   SAMPLE_RECORD_IDS,
   emptyPayload,
 } from './data/sampleData';
+import {
+  NOTION_2026_IMPORT_KEY,
+  NOTION_2026_RECORDS,
+  NOTION_PLC_GROUPS,
+  WEBAPP_CATEGORY,
+} from './data/notion2026';
 import { isFirebaseConfigured } from './firebaseConfig';
 import {
   AuthUser,
+  ImportBundle,
+  applyImportBundle,
+  reconcileImportBeforeLink,
   clearLocalData,
   linkDeviceToAccount,
   signInWithGoogle,
@@ -72,6 +81,13 @@ const LAB_STAGES: LabStage[] = ['아이디어', '예비실험', '수정보완', 
 
 type Page = 'home' | 'records';
 type ListView = 'gallery' | 'table' | 'kanban';
+
+const NOTION_IMPORT_BUNDLE: ImportBundle = {
+  key: NOTION_2026_IMPORT_KEY,
+  records: NOTION_2026_RECORDS,
+  categories: [WEBAPP_CATEGORY],
+  plcGroups: NOTION_PLC_GROUPS,
+};
 
 export function App() {
   const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
@@ -171,9 +187,36 @@ export function App() {
     setRecords(localRecs);
   }, []);
 
+  const initialLoadRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
-    loadFromStorage();
+    initialLoadRef.current = loadFromStorage();
   }, [loadFromStorage]);
+
+  // 노션 「2026학년도 연구회 및 교학공」 기록을 계정(또는 이 브라우저)에 한 번만 추가
+  const importRunningRef = useRef(false);
+  const runNotionImport = useCallback(async () => {
+    if (importRunningRef.current) return;
+    importRunningRef.current = true;
+    try {
+      // Default categories must be seeded first, or the import's category would block seeding
+      await initialLoadRef.current;
+      const added = await applyImportBundle(NOTION_IMPORT_BUNDLE);
+      if (added > 0) {
+        await loadFromStorage();
+        setToast(`노션 2026 연구회·교학공 기록 ${added}건을 가져왔어요.`);
+        setTimeout(() => setToast(null), 4000);
+      }
+    } catch (err) {
+      console.warn('Notion import failed', err);
+    } finally {
+      importRunningRef.current = false;
+    }
+  }, [loadFromStorage]);
+
+  useEffect(() => {
+    // Without Firebase there is no auth callback, so import into this browser right away
+    if (!isFirebaseConfigured()) runNotionImport();
+  }, [runNotionImport]);
 
   // Google account login → link this device to the account vault
   useEffect(() => {
@@ -183,6 +226,7 @@ export function App() {
       if (user) {
         const flag = `edufolio_linked_${user.uid}`;
         if (!localStorage.getItem(flag)) {
+          await reconcileImportBeforeLink(NOTION_IMPORT_BUNDLE);
           setSyncStatus('syncing');
           setToast('계정의 기록을 불러오는 중...');
           const res = await linkDeviceToAccount(SAMPLE_RECORD_IDS);
@@ -197,11 +241,12 @@ export function App() {
         }
       }
       setCloudConfig(getCloudConfig());
+      await runNotionImport();
     });
     return () => {
       if (unsub) unsub();
     };
-  }, [loadFromStorage]);
+  }, [loadFromStorage, runNotionImport]);
 
   const handleSignIn = async () => {
     try {

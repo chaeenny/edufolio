@@ -62,6 +62,7 @@ export interface AttachmentItem {
   previewDataUrl?: string;
   tag?: '실험성공' | '실험실패' | '이수증' | '활동지' | '일반';
   uploadedAt: string;
+  lectureId?: string; // 연수 안의 특정 강의에 속한 파일 (없으면 공통)
 }
 
 export interface ExternalLinkItem {
@@ -69,6 +70,7 @@ export interface ExternalLinkItem {
   title: string;
   url: string;
   domainType: 'gdrive' | 'notion' | 'canva' | 'youtube' | 'padlet' | 'github' | 'general';
+  lectureId?: string; // 연수 안의 특정 강의에 속한 링크 (없으면 공통)
 }
 
 export interface VersionEntry {
@@ -98,6 +100,40 @@ export interface ChecklistItem {
   checked: boolean;
 }
 
+// 하나의 연수 안에서 골라 들은 개별 강의
+export interface TrainingLecture {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD, 모르면 빈 값
+  instructor: string;
+  notes: string;
+}
+
+/** 해당 강의(lectureId 생략 시 공통)에 속한 파일·링크만 고른다. 사라진 강의의 항목은 공통으로 본다. */
+export function itemsInLecture<T extends { lectureId?: string }>(
+  items: T[],
+  lectures: TrainingLecture[],
+  lectureId?: string
+): T[] {
+  if (lectureId) return items.filter((i) => i.lectureId === lectureId);
+  return items.filter((i) => !lectures.some((l) => l.id === i.lectureId));
+}
+
+/** 해당 강의(또는 공통)의 항목만 next로 바꾸고 나머지는 그대로 둔다. */
+export function replaceInLecture<T extends { id: string; lectureId?: string }>(
+  items: T[],
+  lectures: TrainingLecture[],
+  lectureId: string | undefined,
+  next: T[]
+): T[] {
+  const current = new Set(itemsInLecture(items, lectures, lectureId));
+  const nextIds = new Set(next.map((i) => i.id));
+  return [
+    ...items.filter((i) => !current.has(i) && !nextIds.has(i.id)),
+    ...(lectureId ? next.map((i) => ({ ...i, lectureId })) : next),
+  ];
+}
+
 // 1. 직무·자율 연수 (Training)
 export interface TrainingPayload {
   trainingDivision?: TrainingDivision; // '직무연수' | '자율연수' (직무연수 별도 통계용)
@@ -107,6 +143,7 @@ export interface TrainingPayload {
   keyLearnings: string; // 핵심 배움 요약
   classroomIdeas: string; // 수업 적용 아이디어
   certificateAttached?: boolean;
+  lectures?: TrainingLecture[]; // 이 연수에서 들은 강의 목록
 }
 
 // 2. 연구회 · 교학공 (PLC / Community - 신과람 & 교학공)

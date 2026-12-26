@@ -28,13 +28,17 @@ import {
   TrialLog,
   TRAINING_TYPES,
   TrainingDivision,
+  TrainingLecture,
   TrainingType,
+  itemsInLecture,
+  replaceInLecture,
   normalizeTrainingType,
 } from '../types/edufolio';
 import { SmartDropzone, getTagOptions } from './SmartDropzone';
 import { StandardsPicker } from './StandardsPicker';
 import { ACHIEVEMENT_STANDARDS } from '../data/achievementStandards';
-import { EMPTY_LINK_DRAFT, MultiLinkEditor, withLinkDraft } from './MultiLinkManager';
+import { LectureEditor } from './LectureEditor';
+import { EMPTY_LINK_DRAFT, LinkDraft, MultiLinkEditor, withLinkDraft } from './MultiLinkManager';
 import {
   getSavedPlcGroups,
   savePlcGroups,
@@ -92,6 +96,11 @@ export function RecordEditorModal({
   const [classroomIdeas, setClassroomIdeas] = useState(
     editingRecord?.payload?.classroomIdeas || ''
   );
+
+  const [lectures, setLectures] = useState<TrainingLecture[]>(
+    editingRecord?.payload?.lectures || []
+  );
+  const [lectureLinkDrafts, setLectureLinkDrafts] = useState<Record<string, LinkDraft>>({});
 
   // 2. PLC Payload (신과람 & 추가/삭제 가능한 교학공 프리셋 선택)
   const [plcGroups, setPlcGroups] = useState<string[]>(getSavedPlcGroups());
@@ -212,6 +221,14 @@ export function RecordEditorModal({
     categories.find((c) => c.id === categoryId) || categories[0];
   const templateType = selectedCategory?.templateType || 'custom';
 
+  // 강의가 있는 연수에서는 아래쪽 파일·링크 영역이 '공통' 자료만 다룬다
+  const activeLectures = templateType === 'training' ? lectures : [];
+  const commonAttachments = itemsInLecture(attachments, activeLectures);
+  const commonLinks = itemsInLecture(links, activeLectures);
+  const commonLabel = activeLectures.length > 0 ? '공통 ' : '';
+  const moveAttachment = (id: string, lectureId?: string) =>
+    setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, lectureId } : a)));
+
   // Support Ctrl+V / Cmd+V clipboard image/file paste directly inside the editor modal
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
@@ -282,7 +299,21 @@ export function RecordEditorModal({
       .filter(Boolean);
 
     const nowIso = new Date().toISOString();
-    const finalLinks = withLinkDraft(links, linkDraft);
+    let finalLinks = withLinkDraft(links, linkDraft);
+    for (const lecture of activeLectures) {
+      const draft = lectureLinkDrafts[lecture.id];
+      if (!draft) continue;
+      const own = itemsInLecture(finalLinks, lectures, lecture.id);
+      finalLinks = replaceInLecture(finalLinks, lectures, lecture.id, withLinkDraft(own, draft));
+    }
+    // 아무것도 적지 않은 강의는 빼고, 제목만 빠졌으면 순번으로 채운다
+    const finalLectures = lectures
+      .filter(
+        (l) =>
+          [l.title, l.instructor, l.notes, l.date].some((v) => v.trim()) ||
+          [...attachments, ...finalLinks].some((i) => i.lectureId === l.id)
+      )
+      .map((l, i) => ({ ...l, title: l.title.trim() || `강의 ${i + 1}` }));
     const record: EduRecord = {
       id:
         editingRecord?.id ||
@@ -301,6 +332,7 @@ export function RecordEditorModal({
         trainingType,
         keyLearnings,
         classroomIdeas,
+        lectures: finalLectures,
         certificateAttached: attachments.some((a) => a.tag === '이수증'),
         groupName,
         participants,
@@ -632,6 +664,19 @@ export function RecordEditorModal({
                   className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
                 />
               </div>
+
+              <LectureEditor
+                lectures={lectures}
+                setLectures={setLectures}
+                attachments={attachments}
+                setAttachments={setAttachments}
+                links={links}
+                setLinks={setLinks}
+                linkDrafts={lectureLinkDrafts}
+                setLinkDrafts={setLectureLinkDrafts}
+                onMoveAttachment={moveAttachment}
+                onPreviewAttachment={onPreviewAttachment}
+              />
             </div>
           )}
 
@@ -1247,7 +1292,7 @@ export function RecordEditorModal({
                 }`}
               >
                 <Paperclip className="w-4 h-4" />
-                파일 첨부{attachments.length > 0 ? ` (${attachments.length})` : ''}
+                {commonLabel}파일 첨부{commonAttachments.length > 0 ? ` (${commonAttachments.length})` : ''}
               </button>
               <button
                 type="button"
@@ -1258,17 +1303,21 @@ export function RecordEditorModal({
                 }`}
               >
                 <Link2 className="w-4 h-4" />
-                링크 추가{links.length > 0 ? ` (${links.length})` : ''}
+                {commonLabel}링크 추가{commonLinks.length > 0 ? ` (${commonLinks.length})` : ''}
               </button>
             </div>
 
             {showFiles && (
               <div className="animate-fade-in">
                 <SmartDropzone
-                  attachments={attachments}
-                  onChange={setAttachments}
-                  onPreview={(idx) => onPreviewAttachment(attachments, idx)}
+                  attachments={commonAttachments}
+                  onChange={(next) =>
+                    setAttachments((prev) => replaceInLecture(prev, activeLectures, undefined, next))
+                  }
+                  onPreview={(idx) => onPreviewAttachment(commonAttachments, idx)}
                   templateType={templateType}
+                  lectures={activeLectures}
+                  onMove={moveAttachment}
                 />
               </div>
             )}
@@ -1276,8 +1325,10 @@ export function RecordEditorModal({
             {showLinks && (
               <div className="animate-fade-in">
                 <MultiLinkEditor
-                  links={links}
-                  onChange={setLinks}
+                  links={commonLinks}
+                  onChange={(next) =>
+                    setLinks((prev) => replaceInLecture(prev, activeLectures, undefined, next))
+                  }
                   draft={linkDraft}
                   onDraftChange={setLinkDraft}
                 />

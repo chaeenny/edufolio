@@ -15,7 +15,7 @@ import {
   Sparkles,
   FolderArchive,
 } from 'lucide-react';
-import { AttachmentItem, CategoryItem } from '../types/edufolio';
+import { AttachmentItem, CategoryItem, TrainingLecture } from '../types/edufolio';
 import { resolveAttachmentUrl, uploadFileAttachment } from '../services/storageManager';
 import { formatBytes } from '../data/sampleData';
 
@@ -25,6 +25,10 @@ interface SmartDropzoneProps {
   onPreview: (index: number) => void;
   templateType?: CategoryItem['templateType'];
   compact?: boolean;
+  initialTag?: AttachmentItem['tag'];
+  /** 강의가 여러 개인 연수에서 파일을 공통 ↔ 강의로 옮길 때 사용 */
+  lectures?: TrainingLecture[];
+  onMove?: (id: string, lectureId?: string) => void;
 }
 
 type TagValue = NonNullable<AttachmentItem['tag']>;
@@ -60,6 +64,9 @@ export function SmartDropzone({
   onPreview,
   templateType = 'custom',
   compact = false,
+  initialTag,
+  lectures = [],
+  onMove,
 }: SmartDropzoneProps) {
   const TAG_OPTIONS = getTagOptions(templateType);
   const defaultTag = TAG_OPTIONS[0].value;
@@ -67,7 +74,7 @@ export function SmartDropzone({
   const [uploadingFiles, setUploadingFiles] = useState<
     { id: string; name: string; progress: number }[]
   >([]);
-  const [selectedTag, setSelectedTag] = useState<AttachmentItem['tag']>(defaultTag);
+  const [selectedTag, setSelectedTag] = useState<AttachmentItem['tag']>(initialTag || defaultTag);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
@@ -380,6 +387,21 @@ export function SmartDropzone({
                     </select>
                     ) : (
                       <span className="text-[11px] text-slate-500">{TAG_OPTIONS[0].label}</span>
+                    )}
+                    {onMove && lectures.length > 0 && (
+                      <select
+                        aria-label="파일 위치"
+                        value={lectures.some((l) => l.id === att.lectureId) ? att.lectureId : ''}
+                        onChange={(e) => onMove(att.id, e.target.value || undefined)}
+                        className="max-w-[130px] text-[11px] font-semibold px-1.5 py-0.5 rounded border bg-slate-50 text-slate-600 border-slate-200 cursor-pointer focus:outline-none"
+                      >
+                        <option value="">공통</option>
+                        {lectures.map((l, i) => (
+                          <option key={l.id} value={l.id}>
+                            {l.title || `강의 ${i + 1}`}
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </div>
                 </div>

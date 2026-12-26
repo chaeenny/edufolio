@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Edit3,
@@ -21,7 +21,9 @@ import {
   CategoryItem,
   EduRecord,
   LabStage,
+  itemsInLecture,
   normalizeTrainingType,
+  replaceInLecture,
 } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
 import { SmartDropzone, getTagOptions } from './SmartDropzone';
@@ -58,6 +60,29 @@ export function RecordDetailModal({
 
   const pal = COLOR_PALETTE[category?.color || 'indigo'];
   const templateType = category?.templateType || 'custom';
+
+  const lectures = templateType === 'training' ? record.payload.lectures || [] : [];
+  const commonAttachments = itemsInLecture(record.attachments, lectures);
+  const commonLinks = itemsInLecture(record.links || [], lectures);
+  const commonLabel = lectures.length > 0 ? '공통 ' : '';
+  const [openLectureFiles, setOpenLectureFiles] = useState<string[]>([]);
+
+  // 여러 강의에 동시에 올려도 서로 덮어쓰지 않도록 항상 최신 첨부 목록을 기준으로 저장한다
+  const latestRecord = useRef(record);
+  useEffect(() => {
+    latestRecord.current = record;
+  }, [record]);
+  const updateAttachments = async (change: (prev: AttachmentItem[]) => AttachmentItem[]) => {
+    const updated: EduRecord = {
+      ...latestRecord.current,
+      attachments: change(latestRecord.current.attachments),
+      updatedAt: new Date().toISOString(),
+    };
+    latestRecord.current = updated;
+    await onUpdateRecord(updated);
+  };
+  const moveAttachment = (id: string, lectureId?: string) =>
+    updateAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, lectureId } : a)));
 
   const successPhotos = record.attachments.filter((a) => a.tag === '실험성공');
   const failPhotos = record.attachments.filter((a) => a.tag === '실험실패');
@@ -110,12 +135,7 @@ export function RecordDetailModal({
       );
       newAtts.push(att);
     }
-    const updated: EduRecord = {
-      ...record,
-      attachments: [...record.attachments, ...newAtts],
-      updatedAt: new Date().toISOString(),
-    };
-    await onUpdateRecord(updated);
+    await updateAttachments((prev) => [...prev, ...newAtts]);
     setDropUploading(false);
   };
 
@@ -586,6 +606,70 @@ export function RecordDetailModal({
                   </p>
                 </div>
               </div>
+
+              {lectures.length > 0 && (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-extrabold text-slate-800">
+                    들은 강의 ({lectures.length})
+                  </h4>
+                  {lectures.map((lecture, idx) => {
+                    const files = itemsInLecture(record.attachments, lectures, lecture.id);
+                    const open = openLectureFiles.includes(lecture.id);
+                    const meta = [lecture.instructor, lecture.date].filter(Boolean).join(' · ');
+                    return (
+                      <section
+                        key={lecture.id}
+                        aria-label={lecture.title}
+                        className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3"
+                      >
+                        <div>
+                          <h5 className="text-sm font-bold text-slate-900">
+                            {idx + 1}. {lecture.title}
+                          </h5>
+                          {meta && <p className="text-xs text-slate-500 mt-0.5">{meta}</p>}
+                        </div>
+                        {lecture.notes && (
+                          <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                            {lecture.notes}
+                          </p>
+                        )}
+                        <MultiLinkList
+                          links={itemsInLecture(record.links || [], lectures, lecture.id)}
+                          compact
+                        />
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          onClick={() =>
+                            setOpenLectureFiles((prev) =>
+                              open ? prev.filter((id) => id !== lecture.id) : [...prev, lecture.id]
+                            )
+                          }
+                          className="inline-flex items-center px-3 py-1.5 rounded-full border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                        >
+                          📎 강의 파일 {files.length}개 {open ? '접기' : '보기 · 추가'}
+                        </button>
+                        {open && (
+                          <SmartDropzone
+                            attachments={files}
+                            onChange={(next) =>
+                              updateAttachments((prev) =>
+                                replaceInLecture(prev, lectures, lecture.id, next)
+                              )
+                            }
+                            onPreview={(i) => onPreviewAttachment(files, i)}
+                            templateType="training"
+                            initialTag="활동지"
+                            lectures={lectures}
+                            onMove={moveAttachment}
+                            compact
+                          />
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -752,12 +836,12 @@ export function RecordDetailModal({
           )}
 
           {/* Multi-Links */}
-          {record.links?.length > 0 && (
+          {commonLinks.length > 0 && (
             <div className="space-y-2">
               <h4 className="text-xs font-extrabold text-slate-800">
-                🔗 연결된 클라우드 문서 및 외부 링크 ({record.links.length})
+                🔗 {commonLabel}연결된 클라우드 문서 및 외부 링크 ({commonLinks.length})
               </h4>
-              <MultiLinkList links={record.links} />
+              <MultiLinkList links={commonLinks} />
             </div>
           )}
 
@@ -771,19 +855,17 @@ export function RecordDetailModal({
                 showFiles ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
               }`}
             >
-              📎 첨부파일 {record.attachments.length}개 {showFiles ? '접기' : '보기 · 추가'}
+              📎 {commonLabel}첨부파일 {commonAttachments.length}개 {showFiles ? '접기' : '보기 · 추가'}
             </button>
             {showFiles && (
             <SmartDropzone
-              attachments={record.attachments}
-              onChange={async (nextAtts) => {
-                await onUpdateRecord({
-                  ...record,
-                  attachments: nextAtts,
-                  updatedAt: new Date().toISOString(),
-                });
-              }}
-              onPreview={(idx) => onPreviewAttachment(record.attachments, idx)}
+              attachments={commonAttachments}
+              onChange={(next) =>
+                updateAttachments((prev) => replaceInLecture(prev, lectures, undefined, next))
+              }
+              onPreview={(idx) => onPreviewAttachment(commonAttachments, idx)}
+              lectures={lectures}
+              onMove={moveAttachment}
               templateType={templateType}
               compact
             />

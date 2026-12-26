@@ -27,6 +27,7 @@ export function ExportBackupBar({
       '첨부파일수',
       '외부링크수',
       '최신버전',
+      '들은 강의',
     ];
 
     const escapeCsv = (val: any) => {
@@ -67,6 +68,7 @@ export function ExportBackupBar({
         r.attachments?.length || 0,
         r.links?.length || 0,
         latestVer,
+        (r.payload.lectures || []).map((l) => l.title).join(' / '),
       ]
         .map(escapeCsv)
         .join(',');

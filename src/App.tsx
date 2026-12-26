@@ -1299,7 +1299,9 @@ function RecordTable({
               const t = cat?.templateType;
               const detail =
                 t === 'training'
-                  ? `${divisionOf(rec)} · ${rec.payload.hours || 0}h`
+                  ? `${divisionOf(rec)} · ${rec.payload.hours || 0}h${
+                      rec.payload.lectures?.length ? ` · 강의 ${rec.payload.lectures.length}개` : ''
+                    }`
                   : t === 'grad'
                   ? [rec.payload.gradType, rec.payload.gradSemester].filter(Boolean).join(' · ')
                   : t === 'plc'

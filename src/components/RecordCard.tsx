@@ -201,6 +201,12 @@ export function RecordCard({
                 </span>
               )}
 
+              {templateType === 'training' && (record.payload.lectures?.length ?? 0) > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                  강의 {record.payload.lectures?.length}개
+                </span>
+              )}
+
               {templateType === 'grad' && (
                 <span className="px-2 py-0.5 rounded-full bg-violet-50 text-violet-800 font-semibold text-[11px] truncate max-w-[160px]">
                   {record.payload.gradType || '수업'}

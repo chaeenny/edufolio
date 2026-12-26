@@ -21,6 +21,7 @@ import {
   CategoryItem,
   EduRecord,
   LabStage,
+  normalizeTrainingType,
 } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
 import { SmartDropzone, getTagOptions } from './SmartDropzone';
@@ -210,7 +211,7 @@ export function RecordDetailModal({
               )}
               {templateType === 'training' && record.payload.hours > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-xl border border-indigo-200">
-                  <Clock className="w-3.5 h-3.5" /> [{record.payload.trainingDivision || '직무연수'}] {record.payload.hours}시간 이수 ({record.payload.trainingType})
+                  <Clock className="w-3.5 h-3.5" /> [{record.payload.trainingDivision || '직무연수'}] {record.payload.hours}시간 이수 ({normalizeTrainingType(record.payload.trainingType)})
                 </span>
               )}
             </div>
@@ -226,13 +227,15 @@ export function RecordDetailModal({
 
           {/* Action Toolbar */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onQuickUpdateClick}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm transition"
-            >
-              <History className="w-4 h-4" /> + 버전 업데이트
-            </button>
+            {templateType !== 'training' && (
+              <button
+                type="button"
+                onClick={onQuickUpdateClick}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm transition"
+              >
+                <History className="w-4 h-4" /> + 버전 업데이트
+              </button>
+            )}
             <button
               type="button"
               onClick={onEditClick}
@@ -560,7 +563,7 @@ export function RecordDetailModal({
                 <div>
                   <span className="text-xs text-slate-500 font-semibold">연수 형태</span>
                   <p className="text-sm font-bold text-slate-900 mt-0.5">
-                    {record.payload.trainingType || '원격'}
+                    {normalizeTrainingType(record.payload.trainingType)}연수
                   </p>
                 </div>
               </div>
@@ -788,60 +791,62 @@ export function RecordDetailModal({
           </div>
 
           {/* Version History Timeline (v1.0 -> v1.1 -> v2.0) */}
-          <div className="space-y-3 pt-3 border-t border-slate-200">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                <History className="w-4 h-4 text-indigo-600" />
-                버전 히스토리 (업데이트 타임라인)
-              </h4>
-              <button
-                type="button"
-                onClick={onQuickUpdateClick}
-                className="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1"
-              >
-                <Sparkles className="w-3.5 h-3.5" /> + 새 버전(v1.x / v2.0) 추가
-              </button>
-            </div>
-
-            <div className="relative pl-6 border-l-2 border-indigo-200 space-y-4">
-              {(record.versionHistory || []).map((ver, i) => (
-                <div
-                  key={ver.id}
-                  className="relative bg-slate-50 rounded-2xl p-4 border border-slate-200"
+          {templateType !== 'training' && (
+            <div className="space-y-3 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-indigo-600" />
+                  버전 히스토리 (업데이트 타임라인)
+                </h4>
+                <button
+                  type="button"
+                  onClick={onQuickUpdateClick}
+                  className="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1"
                 >
+                  <Sparkles className="w-3.5 h-3.5" /> + 새 버전(v1.x / v2.0) 추가
+                </button>
+              </div>
+
+              <div className="relative pl-6 border-l-2 border-indigo-200 space-y-4">
+                {(record.versionHistory || []).map((ver, i) => (
                   <div
-                    className={`absolute -left-[31px] top-4 w-4 h-4 rounded-full border-2 border-white ${
-                      i === 0 ? 'bg-indigo-600 ring-4 ring-indigo-100' : 'bg-slate-400'
-                    }`}
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${
-                          i === 0
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {ver.version}
-                      </span>
-                      <span className="text-xs text-slate-500 font-medium">
-                        {ver.date}
-                      </span>
+                    key={ver.id}
+                    className="relative bg-slate-50 rounded-2xl p-4 border border-slate-200"
+                  >
+                    <div
+                      className={`absolute -left-[31px] top-4 w-4 h-4 rounded-full border-2 border-white ${
+                        i === 0 ? 'bg-indigo-600 ring-4 ring-indigo-100' : 'bg-slate-400'
+                      }`}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${
+                            i === 0
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {ver.version}
+                        </span>
+                        <span className="text-xs text-slate-500 font-medium">
+                          {ver.date}
+                        </span>
+                      </div>
                     </div>
+                    <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed">
+                      {ver.note}
+                    </p>
+                    {ver.links?.length > 0 && (
+                      <div className="mt-2">
+                        <MultiLinkList links={ver.links} compact />
+                      </div>
+                    )}
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed">
-                    {ver.note}
-                  </p>
-                  {ver.links?.length > 0 && (
-                    <div className="mt-2">
-                      <MultiLinkList links={ver.links} compact />
-                    </div>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

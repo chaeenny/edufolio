@@ -26,12 +26,15 @@ import {
   LabStage,
   SelectedStandard,
   TrialLog,
+  TRAINING_TYPES,
   TrainingDivision,
+  TrainingType,
+  normalizeTrainingType,
 } from '../types/edufolio';
 import { SmartDropzone, getTagOptions } from './SmartDropzone';
 import { StandardsPicker } from './StandardsPicker';
 import { ACHIEVEMENT_STANDARDS } from '../data/achievementStandards';
-import { MultiLinkEditor } from './MultiLinkManager';
+import { EMPTY_LINK_DRAFT, MultiLinkEditor, withLinkDraft } from './MultiLinkManager';
 import {
   getSavedPlcGroups,
   savePlcGroups,
@@ -80,9 +83,9 @@ export function RecordEditorModal({
   const [hours, setHours] = useState<number>(
     editingRecord?.payload?.hours ?? 15
   );
-  const [trainingType, setTrainingType] = useState<
-    '원격' | '집합' | '실습' | '혼합'
-  >(editingRecord?.payload?.trainingType || '원격');
+  const [trainingType, setTrainingType] = useState<TrainingType>(
+    normalizeTrainingType(editingRecord?.payload?.trainingType)
+  );
   const [keyLearnings, setKeyLearnings] = useState(
     editingRecord?.payload?.keyLearnings || ''
   );
@@ -202,7 +205,8 @@ export function RecordEditorModal({
   );
   const [pasteToast, setPasteToast] = useState<string | null>(null);
   const [showFiles, setShowFiles] = useState(false);
-  const [showLinks, setShowLinks] = useState(false);
+  const [linkDraft, setLinkDraft] = useState(EMPTY_LINK_DRAFT);
+  const [showLinks, setShowLinks] = useState(Boolean(editingRecord?.links?.length));
 
   const selectedCategory =
     categories.find((c) => c.id === categoryId) || categories[0];
@@ -278,6 +282,7 @@ export function RecordEditorModal({
       .filter(Boolean);
 
     const nowIso = new Date().toISOString();
+    const finalLinks = withLinkDraft(links, linkDraft);
     const record: EduRecord = {
       id:
         editingRecord?.id ||
@@ -342,7 +347,7 @@ export function RecordEditorModal({
         applicationNotes,
       },
       attachments,
-      links,
+      links: finalLinks,
       versionHistory: editingRecord?.versionHistory?.length
         ? editingRecord.versionHistory
         : [
@@ -352,7 +357,7 @@ export function RecordEditorModal({
               date,
               note: '최초 기록 작성 및 파일 아카이브 등록',
               attachments: [...attachments],
-              links: [...links],
+              links: [...finalLinks],
             },
           ],
       createdAt: editingRecord?.createdAt || nowIso,
@@ -590,17 +595,14 @@ export function RecordEditorModal({
                   </label>
                   <select
                     value={trainingType}
-                    onChange={(e) =>
-                      setTrainingType(
-                        e.target.value as '원격' | '집합' | '실습' | '혼합'
-                      )
-                    }
+                    onChange={(e) => setTrainingType(e.target.value as TrainingType)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
-                    <option value="원격">원격연수</option>
-                    <option value="집합">집합연수</option>
-                    <option value="실습">실험·실습연수</option>
-                    <option value="혼합">혼합형(블렌디드)</option>
+                    {TRAINING_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}연수
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1273,7 +1275,12 @@ export function RecordEditorModal({
 
             {showLinks && (
               <div className="animate-fade-in">
-                <MultiLinkEditor links={links} onChange={setLinks} />
+                <MultiLinkEditor
+                  links={links}
+                  onChange={setLinks}
+                  draft={linkDraft}
+                  onDraftChange={setLinkDraft}
+                />
               </div>
             )}
           </div>

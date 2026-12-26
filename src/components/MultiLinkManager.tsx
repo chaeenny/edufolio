@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ExternalLink,
   Plus,
@@ -116,41 +116,63 @@ export function MultiLinkList({
   );
 }
 
+export interface LinkDraft {
+  title: string;
+  url: string;
+}
+
+export const EMPTY_LINK_DRAFT: LinkDraft = { title: '', url: '' };
+
+const DEFAULT_LINK_LABELS: Record<ExternalLinkItem['domainType'], string> = {
+  gdrive: '구글 드라이브 자료',
+  notion: '노션 워크스페이스 문서',
+  canva: '캔바 디자인 템플릿',
+  youtube: '유튜브 실험 영상',
+  padlet: '패들렛 수업 보드',
+  github: '깃허브 저장소',
+  general: '참고 웹사이트',
+};
+
+/** 입력 중인 링크를 목록에 합친다. 주소가 비어 있으면 목록을 그대로 돌려준다. */
+export function withLinkDraft(links: ExternalLinkItem[], draft: LinkDraft): ExternalLinkItem[] {
+  let title = draft.title.trim();
+  let url = draft.url.trim();
+  // 주소를 제목 칸에만 붙여넣은 경우
+  if (!url && /^https?:\/\/\S+$/i.test(title)) {
+    url = title;
+    title = '';
+  }
+  if (!url) return links;
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  const domainType = detectDomainType(url);
+  return [
+    ...links,
+    {
+      id: `lnk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: title || DEFAULT_LINK_LABELS[domainType],
+      url,
+      domainType,
+    },
+  ];
+}
+
+/** draft는 부모가 보관한다. '링크 추가'를 누르지 않고 저장해도 withLinkDraft로 함께 저장하기 위함. */
 export function MultiLinkEditor({
   links,
   onChange,
+  draft,
+  onDraftChange,
 }: {
   links: ExternalLinkItem[];
   onChange: (next: ExternalLinkItem[]) => void;
+  draft: LinkDraft;
+  onDraftChange: (next: LinkDraft) => void;
 }) {
-  const [title, setTitle] = useState('');
-  const [url, setUrl] = useState('');
-
   const handleAdd = () => {
-    if (!url.trim()) return;
-    let normalizedUrl = url.trim();
-    if (!/^https?:\/\//i.test(normalizedUrl)) {
-      normalizedUrl = `https://${normalizedUrl}`;
-    }
-    const domainType = detectDomainType(normalizedUrl);
-    const defaultLabelMap: Record<ExternalLinkItem['domainType'], string> = {
-      gdrive: '구글 드라이브 자료',
-      notion: '노션 워크스페이스 문서',
-      canva: '캔바 디자인 템플릿',
-      youtube: '유튜브 실험 영상',
-      padlet: '패들렛 수업 보드',
-      github: '깃허브 저장소',
-      general: '참고 웹사이트',
-    };
-    const newItem: ExternalLinkItem = {
-      id: `lnk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      title: title.trim() || defaultLabelMap[domainType],
-      url: normalizedUrl,
-      domainType,
-    };
-    onChange([...links, newItem]);
-    setTitle('');
-    setUrl('');
+    const next = withLinkDraft(links, draft);
+    if (next === links) return;
+    onChange(next);
+    onDraftChange(EMPTY_LINK_DRAFT);
   };
 
   return (
@@ -158,15 +180,15 @@ export function MultiLinkEditor({
       <div className="flex flex-col sm:flex-row gap-2">
         <input
           type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          value={draft.title}
+          onChange={(e) => onDraftChange({ ...draft, title: e.target.value })}
           placeholder="링크 제목 (예: MBL 실험 데이터 시트, 시범실험 유튜브)"
           className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
         />
         <input
           type="text"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          value={draft.url}
+          onChange={(e) => onDraftChange({ ...draft, url: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

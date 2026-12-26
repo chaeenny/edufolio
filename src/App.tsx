@@ -1327,16 +1327,18 @@ function RecordTable({
                     {rec.attachments.length}
                   </td>
                   <td className="py-3.5 px-5 text-right">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onQuickUpdate(rec);
-                      }}
-                      className="px-3 py-1 rounded-full bg-cream-card hover:bg-ink hover:text-white text-xs font-medium transition-colors"
-                    >
-                      업데이트
-                    </button>
+                    {t !== 'training' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onQuickUpdate(rec);
+                        }}
+                        className="px-3 py-1 rounded-full bg-cream-card hover:bg-ink hover:text-white text-xs font-medium transition-colors"
+                      >
+                        업데이트
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

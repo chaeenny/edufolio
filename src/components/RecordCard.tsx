@@ -260,22 +260,26 @@ export function RecordCard({
                 <Paperclip className="w-3.5 h-3.5 text-slate-400" />
                 파일 {record.attachments.length}
               </span>
-              <span className="inline-flex items-center gap-1">
-                <History className="w-3.5 h-3.5 text-slate-400" />
-                {latestVersion}
-              </span>
+              {templateType !== 'training' && (
+                <span className="inline-flex items-center gap-1">
+                  <History className="w-3.5 h-3.5 text-slate-400" />
+                  {latestVersion}
+                </span>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onQuickUpdate();
-              }}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cream-card hover:bg-ink text-ink hover:text-white text-xs font-semibold transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" /> 업데이트
-            </button>
+            {templateType !== 'training' && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onQuickUpdate();
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cream-card hover:bg-ink text-ink hover:text-white text-xs font-semibold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" /> 업데이트
+              </button>
+            )}
           </div>
 
           {isUploading && (

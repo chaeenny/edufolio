@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, History, Sparkles, Plus } from 'lucide-react';
 import { AttachmentItem, CategoryItem, EduRecord, ExternalLinkItem, VersionEntry } from '../types/edufolio';
 import { SmartDropzone } from './SmartDropzone';
-import { MultiLinkEditor } from './MultiLinkManager';
+import { EMPTY_LINK_DRAFT, MultiLinkEditor, withLinkDraft } from './MultiLinkManager';
 
 interface QuickUpdateModalProps {
   record: EduRecord;
@@ -35,10 +35,12 @@ export function QuickUpdateModal({
   const [note, setNote] = useState('');
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const [links, setLinks] = useState<ExternalLinkItem[]>([]);
+  const [linkDraft, setLinkDraft] = useState(EMPTY_LINK_DRAFT);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!note.trim() && attachments.length === 0 && links.length === 0) return;
+    const finalLinks = withLinkDraft(links, linkDraft);
+    if (!note.trim() && attachments.length === 0 && finalLinks.length === 0) return;
 
     const today = new Date().toISOString().slice(0, 10);
     const newEntry: VersionEntry = {
@@ -47,15 +49,15 @@ export function QuickUpdateModal({
       date: today,
       note:
         note.trim() ||
-        `${attachments.length}개의 새 파일 및 ${links.length}개의 링크 업데이트`,
+        `${attachments.length}개의 새 파일 및 ${finalLinks.length}개의 링크 업데이트`,
       attachments,
-      links,
+      links: finalLinks,
     };
 
     const updated: EduRecord = {
       ...record,
       attachments: [...attachments, ...record.attachments],
-      links: [...record.links, ...links],
+      links: [...record.links, ...finalLinks],
       versionHistory: [newEntry, ...(record.versionHistory || [])],
       updatedAt: new Date().toISOString(),
     };
@@ -138,7 +140,12 @@ export function QuickUpdateModal({
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
               추가 외부 링크 (선택)
             </label>
-            <MultiLinkEditor links={links} onChange={setLinks} />
+            <MultiLinkEditor
+              links={links}
+              onChange={setLinks}
+              draft={linkDraft}
+              onDraftChange={setLinkDraft}
+            />
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">

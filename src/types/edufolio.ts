@@ -25,6 +25,15 @@ export type LabStage = '아이디어' | '예비실험' | '수정보완' | '완�
 
 export type TrainingDivision = '직무연수' | '자율연수';
 
+export type TrainingType = '집합' | '원격' | '혼합';
+export const TRAINING_TYPES: TrainingType[] = ['집합', '원격', '혼합'];
+
+/** 없어진 '실습' 형태로 저장된 예전 기록은 집합연수로 본다. */
+export function normalizeTrainingType(type?: TrainingType | '실습'): TrainingType {
+  if (type === '실습') return '집합';
+  return type || '원격';
+}
+
 // 2022 개정 교육과정 과학(화학 중심 + 공통/교양) 교과 목록
 export const CURRICULUM_2022_SUBJECTS = [
   '통합과학1',
@@ -94,7 +103,7 @@ export interface TrainingPayload {
   trainingDivision?: TrainingDivision; // '직무연수' | '자율연수' (직무연수 별도 통계용)
   institution: string; // 연수 기관
   hours: number; // 이수 시간
-  trainingType: '원격' | '집합' | '실습' | '혼합'; // 연수 형태
+  trainingType: TrainingType | '실습'; // 연수 형태 ('실습'은 구버전 값)
   keyLearnings: string; // 핵심 배움 요약
   classroomIdeas: string; // 수업 적용 아이디어
   certificateAttached?: boolean;

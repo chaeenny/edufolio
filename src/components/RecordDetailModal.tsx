@@ -27,6 +27,7 @@ import {
 } from '../types/edufolio';
 import { COLOR_PALETTE, DynamicIcon } from '../utils/uiTheme';
 import { SmartDropzone, getTagOptions } from './SmartDropzone';
+import { LectureSection } from './LectureSection';
 import { MultiLinkList } from './MultiLinkManager';
 import { resolveAttachmentUrl, uploadFileAttachment } from '../services/storageManager';
 
@@ -608,7 +609,7 @@ export function RecordDetailModal({
               </div>
 
               {lectures.length > 0 && (
-                <div className="space-y-3">
+                <div className="space-y-5">
                   <h4 className="text-xs font-extrabold text-slate-800">
                     들은 강의 ({lectures.length})
                   </h4>
@@ -617,17 +618,13 @@ export function RecordDetailModal({
                     const open = openLectureFiles.includes(lecture.id);
                     const meta = [lecture.instructor, lecture.date].filter(Boolean).join(' · ');
                     return (
-                      <section
+                      <LectureSection
                         key={lecture.id}
-                        aria-label={lecture.title}
-                        className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3"
+                        index={idx}
+                        label={lecture.title}
+                        title={lecture.title === `강의 ${idx + 1}` ? '' : lecture.title}
+                        meta={meta}
                       >
-                        <div>
-                          <h5 className="text-sm font-bold text-slate-900">
-                            {idx + 1}. {lecture.title}
-                          </h5>
-                          {meta && <p className="text-xs text-slate-500 mt-0.5">{meta}</p>}
-                        </div>
                         {lecture.notes && (
                           <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
                             {lecture.notes}
@@ -665,7 +662,7 @@ export function RecordDetailModal({
                             compact
                           />
                         )}
-                      </section>
+                      </LectureSection>
                     );
                   })}
                 </div>

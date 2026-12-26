@@ -7,6 +7,7 @@ import {
   itemsInLecture,
   replaceInLecture,
 } from '../types/edufolio';
+import { LectureSection } from './LectureSection';
 import { SmartDropzone } from './SmartDropzone';
 import { EMPTY_LINK_DRAFT, LinkDraft, MultiLinkEditor } from './MultiLinkManager';
 
@@ -74,7 +75,7 @@ export function LectureEditor({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h4 className="text-xs font-bold text-slate-700">들은 강의</h4>
@@ -95,22 +96,22 @@ export function LectureEditor({
         const label = lecture.title.trim() || `강의 ${idx + 1}`;
         const files = itemsInLecture(attachments, lectures, lecture.id);
         return (
-          <section
+          <LectureSection
             key={lecture.id}
-            aria-label={`강의 ${idx + 1}`}
-            className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">강의 {idx + 1}</span>
+            index={idx}
+            label={`강의 ${idx + 1}`}
+            title={lecture.title}
+            action={
               <button
                 type="button"
                 onClick={() => removeLecture(lecture, label)}
                 aria-label={`강의 ${idx + 1} 삭제`}
-                className="p-1 text-slate-400 hover:text-rose-600"
+                className="p-1 text-slate-500 hover:text-rose-600"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
-            </div>
+            }
+          >
             <input
               type="text"
               aria-label="강의명"
@@ -179,7 +180,7 @@ export function LectureEditor({
                 }
               />
             </div>
-          </section>
+          </LectureSection>
         );
       })}
     </div>
